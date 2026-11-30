@@ -36,11 +36,18 @@ async function gotoApp(page, size) {
 async function loadStool(page) {
     const file = path.join(REPO_ROOT, 'examples', 'stool.woodmodel.json');
     const model = JSON.parse(fs.readFileSync(file, 'utf8'));
-    await page.evaluate((json) => window.__app.restoreScene(json), JSON.stringify({
-        pieces: model.pieces,
-        groups: model.groups || [],
-        rulers: []
-    }));
+    // Colors first, like loading the file: the pieces look up their finishes when they are built
+    await page.evaluate(({ finishes, json }) => {
+        window.__app.setFinishes(finishes);
+        window.__app.restoreScene(json);
+    }, {
+        finishes: model.finishes || [],
+        json: JSON.stringify({
+            pieces: model.pieces,
+            groups: model.groups || [],
+            rulers: []
+        })
+    });
 }
 
 async function setView(page, position, target) {
@@ -138,6 +145,10 @@ test('screenshot: workshop sheet', async ({ page }) => {
         document.body.classList.add('print-sheet-active');
         await Promise.all(Array.from(sheet.querySelectorAll('img')).map((img) => img.decode()));
     });
+    // A white margin inside each page, so the table lines do not end at the image edge on a dark README
+    await page.addStyleTag({ content: '#print-sheet .sheet-page { padding: 16px; background: #fff; }' });
     await page.locator('#print-sheet .sheet-page').first().screenshot({ path: outPath('workshop-views.png') });
     await page.locator('#print-sheet .sheet-parts').screenshot({ path: outPath('workshop-parts.png') });
+    // Paint to buy and the painted sides per part, from the stool's oiled seat and green legs
+    await page.locator('#print-sheet .sheet-finishes').screenshot({ path: outPath('workshop-surfaces.png') });
 });

@@ -42,6 +42,8 @@ Every side of a part can get its own color: a birdhouse white outside and raw in
 
 File → Colors holds the paints, glazes and oils of the project. Start from a RAL Classic color, a color of your own, or one from the color catalog, which keeps colors for all your projects in the browser. Give a color its coverage, number of coats, can size and price, and the workshop sheet works out the area, how many cans to buy and what they cost. The views and parts list on the sheet show the colors, and a Surfaces page lists which side of which part gets which color. Paint with a price also counts in the cost summary.
 
+![Surfaces page of the workshop sheet with the paint and oil to buy for a stool and the painted sides of each part](docs/screenshots/workshop-surfaces.png)
+
 ### Start from a template
 
 The `+ Add` menu has metric stock parts such as battens, planks and dowel pins, and you can save your own. Assembly templates build a whole construction from a few parameters, like this Japanese lantern. Its parts hold together without glue: the floor sits with its corners in housings in the posts, the side panels run in grooves along the posts, and a tenon on every post head sits in a blind hole in the roof.
@@ -61,7 +63,7 @@ The `+ Add` menu has metric stock parts such as battens, planks and dowel pins, 
 3. Click a piece to edit its dimensions, position and rotation in the side panel, or drag it in the 3D view.
 4. Save your project from the **File** menu. Less frequent actions such as Cut Joint and Split are in the **Tools** menu.
 
-To explore a finished model, download [`examples/stool.woodmodel.json`](examples/stool.woodmodel.json) and open it with **Load** in the **File** menu. It is a four-legged stool with tapered legs, aprons and dowels. Turn on X-Ray to see the dowels inside.
+To explore a finished model, download [`examples/stool.woodmodel.json`](examples/stool.woodmodel.json) and open it with **Load** in the **File** menu. It is a four-legged stool with tapered legs, aprons and dowels, with an oiled seat and painted legs and aprons. Turn on X-Ray to see the dowels inside.
 
 ## All features
 
