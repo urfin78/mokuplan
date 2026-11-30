@@ -8,7 +8,7 @@
       "notches": 0, "csgModified": false, "price": 0, "priceMode": "fixed",
       "sourceId": null, "sourcePrice": 0, "sourcePriceMode": null, "sourceLabel": null,
       "groupId": "grp_1",
-      "colors": { "top": "red", "bottom": "red", "front": "red", "back": "red", "start": "red", "end": "red" },
+      "colors": { "top": "red", "bottom": "olive", "front": "olive", "back": "olive", "start": "olive", "end": "olive" },
       "px": 0.0000, "py": 6.0000, "pz": 0.0000, "rx": 0.000000, "ry": 0.000000, "rz": 0.000000,
       "w": 200, "h": 12, "d": 200
     },
