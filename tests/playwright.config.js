@@ -2,10 +2,16 @@
 // Serves the repo root via http-server so module-style script loads behave the
 // same as in the deployed GitHub Pages site.
 const { defineConfig, devices } = require('@playwright/test');
+const fs = require('fs');
 const path = require('path');
 
 const PORT = 4173;
 const REPO_ROOT = path.resolve(__dirname, '..');
+// CI installs http-server under .github/node_modules. npx only looks in the
+// node_modules above the working directory, not in PATH, so it downloaded
+// http-server again on every run; call the installed binary when it exists.
+const HTTP_SERVER_BIN = path.join(REPO_ROOT, '.github', 'node_modules', '.bin', 'http-server');
+const HTTP_SERVER = fs.existsSync(HTTP_SERVER_BIN) ? `"${HTTP_SERVER_BIN}"` : 'npx http-server';
 
 module.exports = defineConfig({
     testDir: '.',
@@ -32,7 +38,7 @@ module.exports = defineConfig({
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } }
     ],
     webServer: {
-        command: `npx http-server "${REPO_ROOT}" -p ${PORT} -c-1 --silent`,
+        command: `${HTTP_SERVER} "${REPO_ROOT}" -p ${PORT} -c-1 --silent`,
         port: PORT,
         reuseExistingServer: !process.env.CI,
         timeout: 30 * 1000

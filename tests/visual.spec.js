@@ -5,7 +5,8 @@
 // Baselines are stored only for the linux/chromium combo (the same shape the
 // CI runs in) — Playwright filenames already include the OS suffix. The
 // `update-baselines.yml` workflow regenerates them via --update-snapshots.
-const { test, expect } = require('@playwright/test');
+// Shared fixtures: serve Three.js from a per-worker cache instead of the CDN
+const { test, expect } = require('./fixtures');
 
 const TEST_URL = '/index.html?__test=1';
 
