@@ -1,7 +1,8 @@
 // Generates the README screenshots under docs/screenshots/.
 // Not a regression test: nothing is compared, the PNGs are simply overwritten.
 // Run through the `update-screenshots.yml` workflow, which opens a PR with the result.
-const { test } = require('@playwright/test');
+// Shared fixtures: serve Three.js from a per-worker cache instead of the CDN
+const { test } = require('./fixtures');
 const fs = require('fs');
 const path = require('path');
 

@@ -1,7 +1,8 @@
 // Smoke tests for Mokuplan.
 // Drives the app through the test hook attached when ?__test=1 is set.
 // Each test loads a fresh page so global state stays isolated.
-const { test, expect } = require('@playwright/test');
+// Shared fixtures: serve Three.js from a per-worker cache instead of the CDN
+const { test, expect } = require('./fixtures');
 
 const TEST_URL = '/index.html?__test=1';
 
