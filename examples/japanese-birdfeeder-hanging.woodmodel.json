@@ -314,7 +314,7 @@
     { "gId": "grp_1", "px": 0, "py": 0, "pz": 0, "rx": 0, "ry": 0, "rz": 0 }
   ],
   "rulers": [
-    { "p1": [-100, 0, 100], "p2": [100, 0, 100] }
+    { "p1": [165, 0, 175], "p2": [165, 310.22, 175] }
   ],
   "finishes": [
     { "id": "red", "name": "Blutorange", "hex": "#c63927", "code": "RAL 2002", "kind": "opaque", "coverage": 10, "coats": 2, "packSize": 0.375, "packPrice": 11.95 },
