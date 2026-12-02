@@ -22,16 +22,13 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install ajv-cli
+      - name: Install CI tooling
         working-directory: .github
         run: npm install --no-audit --no-fund
 
       - name: Validate example files
-        env:
-          # Resolve `ajv` and the `ajv-formats` plugin from .github/node_modules
-          # while keeping schema/example paths relative to the repo root.
-          PATH: ${{ github.workspace }}/.github/node_modules/.bin:${{ env.PATH }}
-          NODE_PATH: ${{ github.workspace }}/.github/node_modules
+        # .github/scripts/validate-schema.js finds ajv in .github/node_modules on its own;
+        # schema and example paths stay relative to the repo root
         run: |
           shopt -s nullglob
           fail=0
@@ -48,13 +45,7 @@ jobs:
             echo "### $label (\`$schema\`)" >> "$GITHUB_STEP_SUMMARY"
             for f in "${files[@]}"; do
               echo "::group::$f"
-              if out=$(ajv validate \
-                        --spec=draft7 \
-                        --strict=false \
-                        --errors=text \
-                        -c ajv-formats \
-                        -s "$schema" \
-                        -d "$f" 2>&1); then
+              if out=$(node .github/scripts/validate-schema.js "$schema" "$f" 2>&1); then
                 echo "$out"
                 echo "- :white_check_mark: \`$f\`" >> "$GITHUB_STEP_SUMMARY"
               else
@@ -63,7 +54,7 @@ jobs:
                   echo "- :x: \`$f\`"
                   echo ""
                   echo '  ```'
-                  # Indent ajv output by two spaces so it nests under the bullet.
+                  # Indent the validator output by two spaces so it nests under the bullet.
                   echo "$out" | sed 's/^/  /'
                   echo '  ```'
                 } >> "$GITHUB_STEP_SUMMARY"
