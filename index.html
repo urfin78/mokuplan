@@ -5068,6 +5068,7 @@ window.addEventListener('load', function() {
                 restoreFinishes(data.finishes);
                 restoreScene(JSON.stringify(scenePayload));
                 updateObjectList();
+                frameScene();
             } catch (err) {
                 alert(t('load.failed', { msg: err.message }));
             }
@@ -10993,6 +10994,25 @@ window.addEventListener('load', function() {
         controls.target.copy(box.getCenter(new THREE.Vector3()));
         controls.update();
     }
+    // Frame the whole model: pivot on its center and back the camera off along
+    // the current view direction until its bounding sphere fits the viewport.
+    function frameScene() {
+        var box = new THREE.Box3();
+        pieces.forEach(function(m) { if (m.visible) box.expandByObject(m); });
+        if (box.isEmpty()) return;
+        var sphere = box.getBoundingSphere(new THREE.Sphere());
+        var vFov = camera.fov * Math.PI / 180;
+        var hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+        // 10 % margin; the orbit controls clamp the radius to 10…5000 mm
+        var dist = sphere.radius / Math.sin(Math.min(vFov, hFov) / 2) * 1.1;
+        dist = Math.max(10, Math.min(5000, dist));
+        var dir = camera.position.clone().sub(controls.target);
+        if (dir.lengthSq() < 1e-6) dir.set(1, 0.75, 1);
+        dir.normalize();
+        controls.target.copy(sphere.center);
+        camera.position.copy(sphere.center).addScaledVector(dir, dist);
+        controls.update();
+    }
     renderer.domElement.addEventListener('dblclick', function(e) {
         if (cutMode || rulerMode) return;
         getMouseNDC(e);
@@ -11153,6 +11173,8 @@ window.addEventListener('load', function() {
                 camera.updateProjectionMatrix();
             },
             forceRender: function() { renderer.render(scene, camera); },
+            // Fit the camera to all visible pieces, as after loading a file
+            frameScene: frameScene,
             // README screenshots: place the camera through the orbit controls
             setCameraView: function(position, target) {
                 camera.position.set(position.x, position.y, position.z);

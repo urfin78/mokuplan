@@ -105,7 +105,7 @@ To explore a finished model, download [`examples/stool.woodmodel.json`](examples
 <summary><strong>Costs and output</strong></summary>
 
 - Fixed or per-mm prices, currency selector and live cost summary
-- Save and load projects as `.woodmodel.json`
+- Save and load projects as `.woodmodel.json`; a loaded project opens centered and zoomed to fit
 - Workshop sheet for printing or PDF; identical parts, including boards with swapped miter angles and parts that are the same turned by 180°, are merged into one numbered row of the parts list; cut top views with chains of dimensions for parts hidden under a roof or top, with drawings of miters and angled cuts and full-size templates for shapes
 - Object list and cost summary grouped by piece of stock (A, B, …), collapsible; stock list, "From stock" column and to-scale cutting plan on the workshop sheet; split parts keep their source length and kerf for the offcut
 - Stock catalog with lengths and prices per cross-section, kept in the browser, with JSON export and import (`.woodstock.json`); cutting plan with the cheapest mix of lengths, exact where it can be proven; stock dialog as a shopping list with per-stock cutting plan, "Sawn from" choice and length/price fields; Find a cheaper plan proposes catalog cross-sections, catalog lengths and prices instead of the project's, and repacking split parts
