@@ -9,7 +9,7 @@ updates:
           actions:
               patterns: ['*']
 
-    # CI-only tooling (Playwright, ajv, http-server); the app itself has no npm deps.
+    # CI-only tooling (Playwright, ajv); the app itself has no npm deps.
     # Three.js is loaded via the CDN import map in index.html, which Dependabot does
     # not see — bump it by hand (see CLAUDE.md).
     - package-ecosystem: npm
