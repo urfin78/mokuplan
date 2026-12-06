@@ -552,7 +552,7 @@
     /* A long table of cuts may continue on the next page instead of leaving this one empty */
     #print-sheet .sheet-view.sheet-cut-wide { grid-column: 1 / -1; break-inside: auto; }
     #print-sheet .sheet-cut table { margin-top: 3pt; }
-    #print-sheet .sheet-parts, #print-sheet .sheet-details, #print-sheet .sheet-cuts, #print-sheet .sheet-templates, #print-sheet .sheet-stock, #print-sheet .sheet-finishes { break-before: page; }
+    #print-sheet .sheet-parts, #print-sheet .sheet-details, #print-sheet .sheet-cuts, #print-sheet .sheet-drill, #print-sheet .sheet-templates, #print-sheet .sheet-stock, #print-sheet .sheet-finishes { break-before: page; }
     #print-sheet .sheet-swatch { display: inline-block; width: 8pt; height: 8pt; border: 0.5pt solid #000; vertical-align: -1pt; margin-right: 3pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     #print-sheet .sheet-finish-list { margin: 0; padding: 0; list-style: none; }
     #print-sheet .sheet-finish-list li { white-space: nowrap; }
@@ -1072,6 +1072,13 @@ window.addEventListener('load', function() {
             'sheet.cuts.slot': 'Ø{dia} as a slot through the full thickness, from {a} to {b}',
             'sheet.cuts.side.front': 'drawn side',
             'sheet.cuts.side.back': 'back',
+            'sheet.drill': 'Drilling plan',
+            'sheet.drill.hint': 'Each drawing looks at one face of the part from outside, true to scale; the chains give the distances between the edges and the hole centres. The sketch beside it shows the face in blue on the part as built, with the hole centres; the black dot marks the same corner in both, where the chains start. A through hole shows on both faces with the same letter; a face only gets a drawing for the holes drilled from it.',
+            'sheet.drill.face': 'Face {n}',
+            'sheet.drill.label': '{letter} · {depth} deep',
+            'sheet.drill.through': '{holes}: Ø{dia}, through',
+            'sheet.drill.blind': '{holes}: Ø{dia}, {depth} mm deep',
+            'sheet.drill.skipped': 'Not drawn here, being at a slant or at an edge of the part: {count}',
             'sheet.template': 'Full-size templates',
             'sheet.template.hint': 'Print at 100 % scale, not "fit to page", and check the 100 mm line with a ruler. Line up the crosses of neighbouring sheets, glue the template onto the board and saw along the line. Sawing uses the template up: print sheets marked "print 2×" that many times, one set per part.',
             'sheet.template.sheet': 'Pos. {pos} · {name} · sheet {n} of {total}',
@@ -1464,6 +1471,13 @@ window.addEventListener('load', function() {
             'sheet.cuts.slot': 'Ø{dia} als Schlitz durch die ganze Dicke, von {a} bis {b}',
             'sheet.cuts.side.front': 'gezeichneten Seite',
             'sheet.cuts.side.back': 'Rückseite',
+            'sheet.drill': 'Bohrplan',
+            'sheet.drill.hint': 'Jede Zeichnung zeigt eine Seite des Teils von außen, maßstäblich; die Maßketten geben die Abstände zwischen den Kanten und den Lochmitten an. Die Skizze daneben zeigt die Seite blau am eingebauten Teil, mit den Lochmitten; der schwarze Punkt markiert in beiden dieselbe Ecke, an der die Maßketten beginnen. Ein durchgehendes Loch erscheint auf beiden Seiten mit demselben Buchstaben; eine Seite bekommt nur eine Zeichnung, wenn von ihr aus gebohrt wird.',
+            'sheet.drill.face': 'Seite {n}',
+            'sheet.drill.label': '{letter} · {depth} tief',
+            'sheet.drill.through': '{holes}: Ø{dia}, durchgehend',
+            'sheet.drill.blind': '{holes}: Ø{dia}, {depth} mm tief',
+            'sheet.drill.skipped': 'Hier nicht gezeichnet, weil schräg oder an einer Kante des Teils: {count}',
             'sheet.template': 'Schablonen 1:1',
             'sheet.template.hint': 'Mit 100 % drucken, nicht „an Seite anpassen“, und die 100-mm-Linie mit dem Lineal prüfen. Die Kreuze benachbarter Blätter aufeinanderlegen, die Schablone auf das Brett kleben und entlang der Linie sägen. Beim Sägen wird die Schablone verbraucht: Blätter mit „2× drucken“ entsprechend oft drucken, einen Satz je Teil.',
             'sheet.template.sheet': 'Pos. {pos} · {name} · Blatt {n} von {total}',
@@ -8586,6 +8600,387 @@ window.addEventListener('load', function() {
         });
     }
 
+    // ---------- Drilling plan ----------
+
+    // Largest drawing of one face, in SVG units of a SHEET_CUT_W wide figure
+    var SHEET_DRILL_FACE_W = 540;
+    var SHEET_DRILL_FACE_H = 300;
+    // Isometric sketch left of each face, showing it on the part as built
+    var SHEET_DRILL_ISO_W = 260;
+    var SHEET_DRILL_ISO_H = 220;
+    var SHEET_DRILL_FACE_COLOR = '#1d5fa8';
+    // The faces of a box in its own axes, seen from outside: the axis and sign of the face
+    // normal, then the axes (with sign) that point right and up in the drawing. right × up
+    // points at the viewer, so nothing is mirrored.
+    var DRILL_FACES = [
+        { side: 'top', axis: 1, sign: 1, right: [0, 1], up: [2, -1] },
+        { side: 'front', axis: 2, sign: 1, right: [0, 1], up: [1, 1] },
+        { side: 'end', axis: 0, sign: 1, right: [2, -1], up: [1, 1] },
+        { side: 'bottom', axis: 1, sign: -1, right: [0, 1], up: [2, 1] },
+        { side: 'back', axis: 2, sign: -1, right: [0, -1], up: [1, 1] },
+        { side: 'start', axis: 0, sign: -1, right: [2, 1], up: [1, 1] }
+    ];
+
+    // Holes drilled square into a plain board: { axis, sign, center, r, through, depth } in the
+    // board's own frame, sign telling the face the hole opens on (+1 for a through hole). Only
+    // boards whose cuts are all round, local and on a square blank qualify; null otherwise.
+    // skipped counts the round cuts that open on a face but cannot be drawn on it: at a slant
+    // or so close to an edge that the hole breaks into the next face.
+    function pieceDrillHoles(ud) {
+        if (ud.type !== 'Board' || !ud.csgModified) return null;
+        var ops = ud.csgOps || [];
+        var square = function(a) { return a === undefined || Math.abs(a - 90) < 0.01; };
+        if (ops.length === 0 || !square(ud.angleStart) || !square(ud.angleEnd)) return null;
+        if (!ops.every(function(op) { return op.op === 'subtract' && op.tool && op.tool.local && isRoundCut(op); })) return null;
+        var eps = 0.01;
+        var size = [ud.w, ud.h, ud.d];
+        var holes = [];
+        var skipped = 0;
+        ops.forEach(function(op) {
+            var tool = op.tool;
+            var r = tool.type === 'Tapered Leg' ? Math.max(tool.rTop, tool.rBottom) : tool.r;
+            var dir = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tool.rx || 0, tool.ry || 0, tool.rz || 0)).toArray();
+            var center = [tool.px || 0, tool.py || 0, tool.pz || 0];
+            var half = (tool.h || 0) / 2;
+            var axis = [0, 1, 2].reduce(function(best, i) { return Math.abs(dir[i]) > Math.abs(dir[best]) ? i : best; }, 0);
+            // Where the tool's axis runs through the box, along its main direction
+            var reach = half * Math.abs(dir[axis]);
+            var lo = Math.max(center[axis] - reach, -size[axis] / 2);
+            var hi = Math.min(center[axis] + reach, size[axis] / 2);
+            if (hi - lo <= eps) return;
+            var opensPlus = hi >= size[axis] / 2 - eps;
+            var opensMinus = lo <= -size[axis] / 2 + eps;
+            // A hole inside the wood is never drilled; one that misses the part is not a hole
+            if (!opensPlus && !opensMinus) return;
+            var inFace = [0, 1, 2].every(function(i) {
+                return i === axis || Math.abs(center[i]) <= size[i] / 2 - r + eps;
+            });
+            if (Math.abs(dir[axis]) < 0.999 || !inFace) {
+                skipped++;
+                return;
+            }
+            holes.push({
+                axis: axis, sign: opensPlus ? 1 : -1, center: center, r: r,
+                through: opensPlus && opensMinus, depth: hi - lo
+            });
+        });
+        return holes.length > 0 || skipped > 0 ? { size: size, holes: holes, skipped: skipped } : null;
+    }
+
+    // The faces of a board that holes open on, each with its holes in mm from the lower left
+    // corner of the face as drawn. A face longer upright than across is turned a quarter turn,
+    // so long parts lie flat on the page.
+    function drillFaces(drill) {
+        var size = drill.size;
+        var faces = [];
+        DRILL_FACES.forEach(function(face) {
+            // A through hole shows on both faces: the one it is drilled from and the one it leaves by
+            var holes = drill.holes.filter(function(h) {
+                return h.axis === face.axis && (h.sign === face.sign || h.through);
+            });
+            if (!holes.some(function(h) { return h.sign === face.sign; })) return;
+            var w = size[face.right[0]];
+            var h = size[face.up[0]];
+            var turned = h > w;
+            // Corner of the face at the drawing's lower left, in the board's frame
+            var origin = [0, 0, 0];
+            origin[face.axis] = face.sign * size[face.axis] / 2;
+            origin[face.right[0]] = (turned ? 1 : -1) * face.right[1] * w / 2;
+            origin[face.up[0]] = -face.up[1] * h / 2;
+            faces.push({
+                def: face,
+                origin: origin,
+                width: turned ? h : w,
+                height: turned ? w : h,
+                holes: holes.map(function(hole) {
+                    var u = face.right[1] * hole.center[face.right[0]] + w / 2;
+                    var v = face.up[1] * hole.center[face.up[0]] + h / 2;
+                    return {
+                        source: drill.holes.indexOf(hole),
+                        u: turned ? v : u, v: turned ? w - u : v, r: hole.r, through: hole.through, depth: hole.depth,
+                        center: hole.center.map(function(c, i) { return i === face.axis ? face.sign * size[i] / 2 : c; })
+                    };
+                })
+            });
+        });
+        return faces;
+    }
+
+    // Chain of dimensions through the stops (mm, sorted, first and last at the part's edges),
+    // `off` SVG units outside the part edge at `edge`. Labels that do not fit their segment
+    // move to the other side of the line, alternately.
+    function drawDimensionChain(svg, stops, toPx, edge, off, horizontal) {
+        var g = svgEl('g', { stroke: '#000', 'stroke-width': 1.2, fill: 'none' }, svg);
+        var line = edge + off;
+        var tick = 5;
+        var size = 22;
+        stops.forEach(function(s) {
+            var p = toPx(s);
+            if (horizontal) {
+                svgEl('line', { x1: p, y1: edge + 4, x2: p, y2: line + 6 }, g);
+                svgEl('line', { x1: p - tick, y1: line + tick, x2: p + tick, y2: line - tick }, g);
+            } else {
+                svgEl('line', { x1: edge + 4, y1: p, x2: line + 6, y2: p }, g);
+                svgEl('line', { x1: line - tick, y1: p + tick, x2: line + tick, y2: p - tick }, g);
+            }
+        });
+        var a = toPx(stops[0]);
+        var b = toPx(stops[stops.length - 1]);
+        if (horizontal) svgEl('line', { x1: a, y1: line, x2: b, y2: line }, g);
+        else svgEl('line', { x1: line, y1: a, x2: line, y2: b }, g);
+        var flip = false;
+        for (var i = 0; i + 1 < stops.length; i++) {
+            var label = formatMm(stops[i + 1] - stops[i]);
+            var room = Math.abs(toPx(stops[i + 1]) - toPx(stops[i]));
+            var fits = room >= label.length * size * 0.6 + 6;
+            var outside = !fits && flip;
+            if (!fits) flip = !flip;
+            var mid = (toPx(stops[i]) + toPx(stops[i + 1])) / 2;
+            if (horizontal) {
+                svgText(svg, mid, outside ? line + 26 : line - 7, size, label);
+            } else {
+                var x = outside ? line + 24 : line - 9;
+                svgText(svg, x, mid, size, label, 'rotate(-90 ' + x + ' ' + mid + ')');
+            }
+        }
+    }
+
+    // Distinct positions along one axis, with the part's edges at both ends
+    function chainStops(values, length) {
+        var stops = [0];
+        values.concat([length]).sort(function(a, b) { return a - b; }).forEach(function(v) {
+            if (v - stops[stops.length - 1] > 0.05) stops.push(v);
+        });
+        return stops;
+    }
+
+    // The part as built, solid among the others as ghosts, looking at `face` at a slant: from
+    // above or below, left or right, front or back, whichever side the face looks to. The face
+    // is laid over it in colour, with its hole centres and the corner the drawing's chains of
+    // dimensions start from. Drawn into svg at (x, y).
+    function drawDrillIso(svg, mesh, drill, face, x, y) {
+        mesh.updateMatrixWorld(true);
+        var local = [0, 0, 0];
+        local[face.def.axis] = face.def.sign;
+        var normal = new THREE.Vector3().fromArray(local).transformDirection(mesh.matrixWorld);
+        var dir = new THREE.Vector3(1, 0.7, 1);
+        ['x', 'y', 'z'].forEach(function(c) {
+            if (Math.abs(normal[c]) > 0.05 && normal[c] * dir[c] < 0) dir[c] = -dir[c];
+        });
+        var box = new THREE.Box3().setFromObject(mesh);
+        var size = box.getSize(new THREE.Vector3());
+        var frame = box.clone().expandByScalar(Math.max(20, Math.max(size.x, size.y, size.z) * 0.35));
+        var modelBox = new THREE.Box3();
+        pieces.forEach(function(m) { if (m.visible) modelBox.expandByObject(m); });
+        var radius = Math.max(modelBox.getSize(new THREE.Vector3()).length(), 1);
+        var w = SHEET_DRILL_ISO_W;
+        var h = SHEET_DRILL_ISO_H;
+        var cam = makeSheetCamera(frame, dir, new THREE.Vector3(0, 1, 0), w, h, 6, radius);
+        svgEl('image', {
+            href: renderViewToDataURL(cam, w, h, { clean: true, highlight: [mesh] }),
+            x: x, y: y, width: w, height: h
+        }, svg);
+        svgEl('rect', { x: x, y: y, width: w, height: h, fill: 'none', stroke: '#999', 'stroke-width': 1 }, svg);
+        function toPx(p) {
+            var q = projectToSheetPx(cam, new THREE.Vector3().fromArray(p).applyMatrix4(mesh.matrixWorld), w, h);
+            return { x: x + q.x, y: y + q.y };
+        }
+        var d = face.def;
+        var corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(k) {
+            var p = [0, 0, 0];
+            p[d.axis] = d.sign * drill.size[d.axis] / 2;
+            p[d.right[0]] = k[0] * drill.size[d.right[0]] / 2;
+            p[d.up[0]] = k[1] * drill.size[d.up[0]] / 2;
+            var q = toPx(p);
+            return q.x + ',' + q.y;
+        });
+        svgEl('polygon', {
+            points: corners.join(' '), fill: SHEET_DRILL_FACE_COLOR, 'fill-opacity': 0.55,
+            stroke: SHEET_DRILL_FACE_COLOR, 'stroke-width': 2, 'stroke-linejoin': 'round'
+        }, svg);
+        face.holes.forEach(function(hole) {
+            var c = toPx(hole.center);
+            svgEl('circle', { cx: c.x, cy: c.y, r: 3, fill: '#fff', stroke: '#000', 'stroke-width': 1 }, svg);
+        });
+        var o = toPx(face.origin);
+        svgEl('circle', { cx: o.x, cy: o.y, r: 6, fill: '#000', stroke: '#fff', 'stroke-width': 1.5 }, svg);
+    }
+
+    // Labels in one row above a narrow face, in the order of their holes: each as close over
+    // its hole as the labels beside it allow, so the lines down to the holes never cross a label
+    // or each other. Labels that do not fit side by side take further rows. Returns
+    // { items, rows } with x in SVG units from the face's left edge.
+    function drillLabelsAbove(face, scale, labelOf) {
+        var gap = 12;
+        var width = face.width * scale;
+        var items = face.holes.map(function(hole) {
+            var label = labelOf(hole);
+            return { hole: hole, label: label, w: label.length * 20 * 0.55, x: hole.u * scale };
+        }).sort(function(a, b) { return a.x - b.x; });
+        var total = items.reduce(function(sum, item) { return sum + item.w + gap; }, -gap);
+        if (total <= width) {
+            // Push right where a label runs into the one before, then back left from the end
+            var end = -Infinity;
+            items.forEach(function(item) {
+                item.x = Math.max(item.x, item.w / 2, end + gap + item.w / 2);
+                end = item.x + item.w / 2;
+            });
+            var limit = width;
+            for (var i = items.length - 1; i >= 0; i--) {
+                items[i].x = Math.min(items[i].x, limit - items[i].w / 2);
+                limit = items[i].x - items[i].w / 2 - gap;
+            }
+            items.forEach(function(item) { item.row = 0; });
+            return { items: items, rows: 1 };
+        }
+        // Too many for one row: each label over its hole, moved up where it would run into another
+        var rowEnds = [];
+        items.forEach(function(item) {
+            item.x = Math.min(Math.max(item.x, item.w / 2), width - item.w / 2);
+            var row = 0;
+            while (row < rowEnds.length && rowEnds[row] + gap > item.x - item.w / 2) row++;
+            rowEnds[row] = item.x + item.w / 2;
+            item.row = row;
+        });
+        return { items: items, rows: rowEnds.length };
+    }
+
+    // One figure per parts list row: each face with holes, with letters on the holes, chains of
+    // dimensions below and to the right, and the list of diameters and depths. A through hole
+    // keeps its letter on both faces.
+    function buildDrillFigure(parent, group, pos, drill) {
+        var faces = drillFaces(drill);
+        var scale = faces.reduce(function(m, f) {
+            return Math.min(m, SHEET_DRILL_FACE_W / f.width, SHEET_DRILL_FACE_H / f.height);
+        }, Infinity);
+        var letterOf = {};
+        var letters = [];
+        faces.forEach(function(face) {
+            face.holes.forEach(function(hole) {
+                if (letterOf[hole.source] !== undefined) return;
+                letterOf[hole.source] = cutLetter(letters.length);
+                letters.push({ letter: letterOf[hole.source], hole: hole });
+            });
+        });
+        // A blind hole carries its depth on the drawing, not only in the list below
+        function labelOf(hole) {
+            var letter = letterOf[hole.source];
+            return hole.through ? letter : t('sheet.drill.label', { letter: letter, depth: formatMm(hole.depth) });
+        }
+        var rowH = 26;
+        var titleH = 44;
+        var chainH = 120;
+        var y = 60;
+        var layout = faces.map(function(face) {
+            var narrow = face.height * scale < 120;
+            var above = narrow ? drillLabelsAbove(face, scale, labelOf) : null;
+            var top = y + titleH + (above ? above.rows * rowH + 8 : 0);
+            var blockTop = y;
+            y = Math.max(top + face.height * scale + chainH, y + SHEET_DRILL_ISO_H + 30);
+            return { top: top, blockTop: blockTop, above: above };
+        });
+        var fig = sheetEl('figure', 'sheet-view sheet-cut sheet-cut-wide sheet-drill-part', parent);
+        var svg = svgEl('svg', { viewBox: '0 0 ' + SHEET_CUT_W + ' ' + y }, fig);
+        // Over the drawings, which are true to scale, not over the sketches, which are not
+        if (isFinite(scale)) drawScaleBar(svg, SHEET_DRILL_ISO_W + 50, 12, scale, 200);
+        faces.forEach(function(face, f) {
+            var top = layout[f].top;
+            var above = layout[f].above;
+            drawDrillIso(svg, group.mesh, drill, face, 10, layout[f].blockTop + 6);
+            // Centred in the room right of the sketch, leaving space for the chains on the right
+            var roomLeft = SHEET_DRILL_ISO_W + 50;
+            var left = roomLeft + (SHEET_CUT_W - 130 - roomLeft - face.width * scale) / 2;
+            var bottom = top + face.height * scale;
+            var px = function(u) { return left + u * scale; };
+            var py = function(v) { return bottom - v * scale; };
+            svgEl('text', {
+                x: left, y: layout[f].blockTop + titleH - 14, 'font-size': 24, 'font-weight': 'bold',
+                'font-family': 'Arial, sans-serif', fill: '#000'
+            }, svg).textContent = t('sheet.drill.face', { n: f + 1 });
+            svgEl('rect', {
+                x: left, y: top, width: face.width * scale, height: face.height * scale,
+                fill: 'none', stroke: '#000', 'stroke-width': 3
+            }, svg);
+            drawOutlineHoles(svg, face.holes, px, py, scale, 2);
+            // The corner marked in the sketch too: where the chains start
+            svgEl('circle', { cx: px(0), cy: py(0), r: 6, fill: '#000', stroke: '#fff', 'stroke-width': 1.5 }, svg);
+            function text(x, ty, anchor, label) {
+                svgEl('text', {
+                    x: x, y: ty, 'text-anchor': anchor, 'font-size': 20,
+                    'font-family': 'Arial, sans-serif', fill: '#000', stroke: 'none'
+                }, svg).textContent = label;
+            }
+            if (above) {
+                // Narrow face: labels in rows above it, a thin line down to each hole
+                above.items.forEach(function(item) {
+                    var baseline = top - 10 - (above.rows - 1 - item.row) * rowH;
+                    var hx = px(item.hole.u);
+                    var lx = left + item.x;
+                    svgEl('line', {
+                        x1: lx, y1: baseline + 3, x2: hx, y2: py(item.hole.v) - item.hole.r * scale,
+                        stroke: '#000', 'stroke-width': 0.8
+                    }, svg);
+                    text(lx, baseline - 2, 'middle', item.label);
+                });
+            } else {
+                face.holes.forEach(function(hole) {
+                    // Up or down and to the side of the hole, outside its centre cross, where there is more room
+                    var d = (hole.r + 3) * scale * 0.75 + 10;
+                    var dx = hole.u > face.width / 2 ? -d : d;
+                    var dy = hole.v > face.height / 2 ? d + 14 : -d;
+                    text(px(hole.u) + dx, py(hole.v) + dy, dx < 0 ? 'end' : 'start', labelOf(hole));
+                });
+            }
+            var across = chainStops(face.holes.map(function(h) { return h.u; }), face.width);
+            var upward = chainStops(face.holes.map(function(h) { return h.v; }), face.height);
+            drawDimensionChain(svg, across, px, bottom, 36, true);
+            drawDimensionChain(svg, upward, py, px(face.width), 36, false);
+            // Overall size further out, unless the chain is the overall size already
+            if (across.length > 2) drawDimensionChain(svg, [0, face.width], px, bottom, 96, true);
+            if (upward.length > 2) drawDimensionChain(svg, [0, face.height], py, px(face.width), 96, false);
+        });
+        // Holes that read the same share one line: "A, C: Ø6, 30 mm deep"
+        var lines = [];
+        var byText = {};
+        letters.forEach(function(item) {
+            var params = { dia: formatMm(item.hole.r * 2), depth: formatMm(item.hole.depth) };
+            var key = item.hole.through ? 'through|' + params.dia : 'blind|' + params.dia + '|' + params.depth;
+            if (!byText[key]) {
+                byText[key] = { through: item.hole.through, params: params, letters: [] };
+                lines.push(byText[key]);
+            }
+            byText[key].letters.push(item.letter);
+        });
+        if (lines.length > 0) {
+            sheetEl('p', 'sheet-cuts-hint', fig).textContent = lines.map(function(line) {
+                line.params.holes = line.letters.join(', ');
+                return t(line.through ? 'sheet.drill.through' : 'sheet.drill.blind', line.params);
+            }).join(' · ');
+        }
+        if (drill.skipped > 0) {
+            sheetEl('p', 'sheet-cuts-hint', fig).textContent = t('sheet.drill.skipped', { count: drill.skipped });
+        }
+        sheetEl('figcaption', null, fig).textContent = cutCaption(group, pos);
+    }
+
+    // Page with one figure per parts list row that has holes drilled square into a plain board;
+    // no page without any. Bought parts are in it too: the holes are drilled in the workshop.
+    function buildDrillPage(parent, rows) {
+        var page = null;
+        var grid = null;
+        rows.forEach(function(group, r) {
+            var drill = pieceDrillHoles(group.mesh.userData);
+            if (!drill) return;
+            if (!page) {
+                page = sheetEl('section', 'sheet-page sheet-drill', parent);
+                sheetEl('h2', null, page).textContent = t('sheet.drill');
+                sheetEl('p', 'sheet-cuts-hint', page).textContent = t('sheet.drill.hint');
+                grid = sheetEl('div', 'sheet-views', page);
+            }
+            buildDrillFigure(grid, group, r + 1, drill);
+        });
+    }
+
     // ---------- Stock material and cutting plan ----------
 
     function roundTenth(v) {
@@ -10343,6 +10738,7 @@ window.addEventListener('load', function() {
         buildFinishPage(printSheet, rows);
         buildStockPage(printSheet, stockPlan);
         buildCutsPage(printSheet, rows);
+        buildDrillPage(printSheet, rows);
         return printSheet;
     }
 
