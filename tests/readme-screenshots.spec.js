@@ -152,4 +152,11 @@ test('screenshot: workshop sheet', async ({ page }) => {
     await page.locator('#print-sheet .sheet-parts').screenshot({ path: outPath('workshop-parts.png') });
     // Paint to buy and the painted sides per part, from the stool's oiled seat and green legs
     await page.locator('#print-sheet .sheet-finishes').screenshot({ path: outPath('workshop-surfaces.png') });
+    // The section under the seat and the dowel detail
+    await page.locator('#print-sheet .sheet-details').screenshot({ path: outPath('workshop-details.png') });
+    await page.locator('#print-sheet .sheet-stock').screenshot({ path: outPath('workshop-stock.png') });
+    // The seat's chamfered corners and the arch under the front and back aprons
+    await page.locator('#print-sheet .sheet-cuts').screenshot({ path: outPath('workshop-cuts.png') });
+    // The dowel holes in the ends of the side aprons
+    await page.locator('#print-sheet .sheet-drill').screenshot({ path: outPath('workshop-drilling.png') });
 });

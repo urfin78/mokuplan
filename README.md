@@ -35,6 +35,10 @@ The workshop sheet lists the stock to buy on page 1 with the same letters and pr
 | Views with dimensions | Parts list |
 | --- | --- |
 | ![Workshop sheet with four dimensioned views of a stool](docs/screenshots/workshop-views.png) | ![Parts list with pictures, quantities and dimensions](docs/screenshots/workshop-parts.png) |
+| **Hidden parts** | **Cutting plan** |
+| ![Top view of a stool cut open under the seat, with the aprons and legs numbered, and an enlarged detail of the dowels at one corner](docs/screenshots/workshop-details.png) | ![Cutting plan with each piece of stock to scale, its parts and the offcut](docs/screenshots/workshop-stock.png) |
+| **Angled cuts** | **Drilling plan** |
+| ![Drawings of a seat with chamfered corners and a table of its cuts, and of an apron with an arch to saw with a jigsaw](docs/screenshots/workshop-cuts.png) | ![Drilling plan of an apron with a dowel hole in each end, drawn to scale with chains of dimensions and a sketch of where the face sits on the stool](docs/screenshots/workshop-drilling.png) |
 
 ### Paint and finish
 
@@ -63,7 +67,7 @@ The `+ Add` menu has metric stock parts such as battens, planks and dowel pins, 
 3. Click a piece to edit its dimensions, position and rotation in the side panel, or drag it in the 3D view.
 4. Save your project from the **File** menu. Less frequent actions such as Cut Joint and Split are in the **Tools** menu.
 
-To explore a finished model, download [`examples/stool.woodmodel.json`](examples/stool.woodmodel.json) and open it with **Load** in the **File** menu. It is a four-legged stool with tapered legs, aprons and dowels, with an oiled seat and painted legs and aprons. Turn on X-Ray to see the dowels inside.
+To explore a finished model, download [`examples/stool.woodmodel.json`](examples/stool.woodmodel.json) and open it with **Load** in the **File** menu. It is a four-legged stool with tapered legs, aprons and dowels, with an oiled seat and painted legs and aprons. The seat has chamfered corners, the front and back aprons an arch sawn out underneath, and the seat and aprons have the holes for the dowels, so its workshop sheet shows angled cuts, a template and a drilling plan. Turn on X-Ray to see the dowels inside.
 
 ## All features
 
