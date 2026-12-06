@@ -1,0 +1,294 @@
+{
+  "version": 3,
+  "name": "Dowel bench",
+  "created": "2026-12-06T12:00:00.000Z",
+  "finishes": [
+    {
+      "id": "oil",
+      "name": "Linseed oil",
+      "hex": "#c8a165",
+      "kind": "glaze"
+    }
+  ],
+  "pieces": [
+    {
+      "type": "Board",
+      "id": 1,
+      "label": "Top",
+      "notches": 4,
+      "csgModified": true,
+      "price": 0,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": 0,
+      "py": 309.0,
+      "pz": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "w": 400,
+      "h": 18,
+      "d": 200,
+      "colors": {
+        "top": "oil",
+        "bottom": "oil",
+        "front": "oil",
+        "back": "oil",
+        "start": "oil",
+        "end": "oil"
+      },
+      "csgOps": [
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": -191.0,
+            "py": -3.25,
+            "pz": -60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 12.5
+          }
+        },
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": -191.0,
+            "py": -3.25,
+            "pz": 60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 12.5
+          }
+        },
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": 191.0,
+            "py": -3.25,
+            "pz": -60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 12.5
+          }
+        },
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": 191.0,
+            "py": -3.25,
+            "pz": 60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 12.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Board",
+      "id": 2,
+      "label": "Side Left",
+      "notches": 2,
+      "csgModified": true,
+      "price": 0,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": -191.0,
+      "py": 150.0,
+      "pz": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "w": 18,
+      "h": 300,
+      "d": 200,
+      "csgOps": [
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": 0,
+            "py": 141.25,
+            "pz": -60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 18.5
+          }
+        },
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": 0,
+            "py": 141.25,
+            "pz": 60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 18.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Board",
+      "id": 3,
+      "label": "Side Right",
+      "notches": 2,
+      "csgModified": true,
+      "price": 0,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": 191.0,
+      "py": 150.0,
+      "pz": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "w": 18,
+      "h": 300,
+      "d": 200,
+      "csgOps": [
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": 0,
+            "py": 141.25,
+            "pz": -60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 18.5
+          }
+        },
+        {
+          "op": "subtract",
+          "tool": {
+            "type": "Dowel",
+            "local": true,
+            "px": 0,
+            "py": 141.25,
+            "pz": 60,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "r": 4,
+            "h": 18.5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Dowel",
+      "id": 4,
+      "label": "Dowel",
+      "notches": 0,
+      "csgModified": false,
+      "price": 0.25,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": -191.0,
+      "py": 297.0,
+      "pz": -60,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "r": 4,
+      "h": 30,
+      "bought": true
+    },
+    {
+      "type": "Dowel",
+      "id": 5,
+      "label": "Dowel",
+      "notches": 0,
+      "csgModified": false,
+      "price": 0.25,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": -191.0,
+      "py": 297.0,
+      "pz": 60,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "r": 4,
+      "h": 30,
+      "bought": true
+    },
+    {
+      "type": "Dowel",
+      "id": 6,
+      "label": "Dowel",
+      "notches": 0,
+      "csgModified": false,
+      "price": 0.25,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": 191.0,
+      "py": 297.0,
+      "pz": -60,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "r": 4,
+      "h": 30,
+      "bought": true
+    },
+    {
+      "type": "Dowel",
+      "id": 7,
+      "label": "Dowel",
+      "notches": 0,
+      "csgModified": false,
+      "price": 0.25,
+      "priceMode": "fixed",
+      "groupId": "grp_1",
+      "px": 191.0,
+      "py": 297.0,
+      "pz": 60,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "r": 4,
+      "h": 30,
+      "bought": true
+    }
+  ],
+  "groups": [
+    {
+      "gId": "grp_1",
+      "px": 0,
+      "py": 0,
+      "pz": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    }
+  ],
+  "rulers": []
+}

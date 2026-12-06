@@ -69,6 +69,8 @@ The `+ Add` menu has metric stock parts such as battens, planks and dowel pins, 
 
 To explore a finished model, download [`examples/stool.woodmodel.json`](examples/stool.woodmodel.json) and open it with **Load** in the **File** menu. It is a four-legged stool with tapered legs, aprons and dowels, with an oiled seat and painted legs and aprons. The seat has chamfered corners, the front and back aprons an arch sawn out underneath, and the seat and aprons have the holes for the dowels, so its workshop sheet shows angled cuts, a template and a drilling plan. Turn on X-Ray to see the dowels inside.
 
+To have an AI write a model from a description, give it [`docs/model-authoring.md`](docs/model-authoring.md) together with `woodmodel.schema.json` and [`examples/dowel-bench.woodmodel.json`](examples/dowel-bench.woodmodel.json). The guide explains the coordinates, how each shape is built, how joints are cut, and ends with a prompt template.
+
 ## All features
 
 <details>
