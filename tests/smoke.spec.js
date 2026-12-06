@@ -521,6 +521,60 @@ test('workshop sheet draws holes into cut outlines and lists bought parts withou
     expect(result.bought).toMatch(/^Bought ready-made, nothing to cut[A-Z] · Pos\. \d Lid \(340\)$/);
 });
 
+test('workshop sheet has a drilling plan with chains of dimensions and depths', async ({ page }) => {
+    await gotoApp(page);
+
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        app.setLanguage('en');
+        const board = (id, label, size, tools) => ({
+            type: 'Board', id, label, px: id * 300, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, ...size,
+            notches: tools.length, csgModified: true, price: 0, priceMode: 'fixed',
+            csgOps: tools.map((tool) => ({ op: 'subtract', tool: { local: true, px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, ...tool } }))
+        });
+        const dowel = (tool) => ({ type: 'Dowel', r: 3, ...tool });
+        app.restoreScene(JSON.stringify({
+            pieces: [
+                // Two through holes from the top
+                board(1, 'Strip', { w: 180, h: 20, d: 20 }, [dowel({ px: -60, h: 22 }), dowel({ px: 60, h: 22 })]),
+                // A blind hole into the bottom end and one into the end face
+                board(2, 'Post', { w: 20, h: 198, d: 20 }, [dowel({ py: -85, h: 32 }), dowel({ px: 5, py: 89, rz: Math.PI / 2, h: 14 })]),
+                // At a slant: not drawn
+                board(3, 'Slant', { w: 100, h: 20, d: 100 }, [dowel({ rz: 0.3, h: 40 })]),
+                // A straight cut too: the cut drawing shows its holes, if any
+                board(4, 'Notched', { w: 200, h: 40, d: 20 }, [{ type: 'Board', py: 20, w: 40, h: 20, d: 30 }, dowel({ h: 50 })])
+            ],
+            groups: []
+        }));
+        const sheet = app.buildWorkshopSheet();
+        const figures = Array.from(sheet.querySelectorAll('.sheet-drill .sheet-drill-part'));
+        const of = (label) => figures.find((f) => f.querySelector('figcaption').textContent.includes(label));
+        const texts = (f) => Array.from(f.querySelectorAll('svg text')).map((el) => el.textContent);
+        const notes = (f) => Array.from(f.querySelectorAll('.sheet-cuts-hint')).map((el) => el.textContent);
+        return {
+            count: figures.length,
+            notched: !!of('Notched'),
+            strip: { texts: texts(of('Strip')), notes: notes(of('Strip')), circles: of('Strip').querySelectorAll('g > circle').length, sketches: of('Strip').querySelectorAll('svg image').length, faces: of('Strip').querySelectorAll('svg polygon').length },
+            post: { texts: texts(of('Post')), notes: notes(of('Post')) },
+            slant: notes(of('Slant'))
+        };
+    });
+
+    expect(result.count).toBe(3);
+    expect(result.notched).toBe(false);
+    expect(result.strip.circles).toBe(2);
+    // One sketch of the part as built per face, with the face laid over it
+    expect(result.strip.sketches).toBe(1);
+    expect(result.strip.faces).toBe(1);
+    expect(result.strip.texts).toEqual(expect.arrayContaining(['Face 1', 'A', 'B', '30', '120', '180', '10', '20']));
+    expect(result.strip.texts.filter((s) => s === '30')).toHaveLength(2);
+    expect(result.strip.notes).toEqual(['A, B: Ø6, through']);
+    // The long face lies flat with the hole 10 mm from the top end; the bottom end shows the foot hole
+    expect(result.post.texts).toEqual(expect.arrayContaining(['Face 1', 'Face 2', 'A · 12 deep', 'B · 30 deep', '188', '198']));
+    expect(result.post.notes).toEqual(['A: Ø6, 12 mm deep · B: Ø6, 30 mm deep']);
+    expect(result.slant).toEqual(['Not drawn here, being at a slant or at an edge of the part: 1']);
+});
+
 test('tall add menu stays inside the window and scrolls to its last item', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 500 });
     await gotoApp(page);
