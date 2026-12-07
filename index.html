@@ -1397,6 +1397,18 @@ window.addEventListener('load', function() {
             'asm.confirm': 'Insert',
             'asm.error.min': '{name}: at least {min} mm',
             'asm.error.range': '{name}: between {min} and {max} mm',
+            'asm.frame': 'Frame of Four Rails',
+            'asm.frame.width': 'Outer width (mm)',
+            'asm.frame.height': 'Outer height (mm)',
+            'asm.frame.railWidth': 'Rail width (mm)',
+            'asm.frame.thickness': 'Thickness (mm)',
+            'asm.frame.joint': 'Corner joint',
+            'asm.frame.joint.miter': 'Miter',
+            'asm.frame.joint.halfLap': 'Half lap',
+            'asm.frame.joint.dowel': 'Dowels',
+            'asm.frame.rail': 'Rail {n}',
+            'asm.frame.stile': 'Stile {n}',
+            'asm.frame.dowel': 'Dowel {n}',
             'lang.label': 'Language'
         },
         de: {
@@ -1781,6 +1793,18 @@ window.addEventListener('load', function() {
             'asm.confirm': 'Einfügen',
             'asm.error.min': '{name}: mindestens {min} mm',
             'asm.error.range': '{name}: zwischen {min} und {max} mm',
+            'asm.frame': 'Rahmen aus 4 Leisten',
+            'asm.frame.width': 'Außenbreite (mm)',
+            'asm.frame.height': 'Außenhöhe (mm)',
+            'asm.frame.railWidth': 'Leistenbreite (mm)',
+            'asm.frame.thickness': 'Stärke (mm)',
+            'asm.frame.joint': 'Eckverbindung',
+            'asm.frame.joint.miter': 'Gehrung',
+            'asm.frame.joint.halfLap': 'Überblattung',
+            'asm.frame.joint.dowel': 'Dübel',
+            'asm.frame.rail': 'Querstück {n}',
+            'asm.frame.stile': 'Seitenstück {n}',
+            'asm.frame.dowel': 'Dübel {n}',
             'lang.label': 'Sprache'
         }
     };
@@ -5112,7 +5136,7 @@ window.addEventListener('load', function() {
     //     dims?: (p) => text,                 shown beside the entry in the add menu
     //     build: (p) => [pieceSpec] }
     // A pieceSpec is the piece factory args plus position/rotation/label, e.g.
-    //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, labelKey?, labelVars?, cuts? }.
+    //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, labelKey?, labelVars?, bought?, cuts? }.
     // labelKey (with labelVars for t()) names the part in the current language when it is
     // inserted; a plain label is taken as it is.
     // `cuts` lists tool specs in the piece's own frame ({ type, dims, px, py, pz, rx?, ry?, rz? });
@@ -5120,6 +5144,135 @@ window.addEventListener('load', function() {
     // Only building blocks belong here, not finished objects: those go to examples/. The add menu
     // shows the section only when this list has entries.
     var builtInAssemblies = [];
+
+    // Wooden dowel pin for a frame of thickness t: at least 3 mm of wood is left on either side
+    // of the hole, and the length is the usual one for that diameter
+    function frameDowel(t) {
+        if (t >= 30) return { dia: 10, len: 40 };
+        if (t >= 20) return { dia: 8, len: 40 };
+        return { dia: 6, len: 30 };
+    }
+
+    // Frame of four rails, standing upright in the XY plane on the floor, the face towards +Z:
+    // a picture or mirror frame, a door or a table-top frame. Every member is a Board running
+    // along its own X, R wide (its h) and T thick (its d). Rails (top, bottom) and stiles (left,
+    // right) are each one part turned into place, so they share a row on the workshop sheet.
+    //   miter:   all four mitered 45° at both ends, outer edge = the outer size, glued
+    //   halfLap: rails over the full width, stiles over the full height; at every corner the
+    //            rail loses its front half and the stile its back half over the rail width
+    //   dowel:   stiles over the full height, rails between them, with dowel pins (bought) in
+    //            blind holes; two per corner where the rail is wide enough
+    builtInAssemblies.push({
+        key: 'frame',
+        nameKey: 'asm.frame',
+        params: [
+            { name: 'width',     labelKey: 'asm.frame.width',     default: 400, min: 60, max: 3000 },
+            { name: 'height',    labelKey: 'asm.frame.height',    default: 300, min: 60, max: 3000 },
+            { name: 'railWidth', labelKey: 'asm.frame.railWidth', default: 40,  min: 15, max: 300 },
+            { name: 'thickness', labelKey: 'asm.frame.thickness', default: 20,  min: 12, max: 100 },
+            { name: 'joint', labelKey: 'asm.frame.joint', default: 'miter', options: [
+                { value: 'miter',   labelKey: 'asm.frame.joint.miter' },
+                { value: 'halfLap', labelKey: 'asm.frame.joint.halfLap' },
+                { value: 'dowel',   labelKey: 'asm.frame.joint.dowel' }
+            ] }
+        ],
+        // Called as asm.validate(p), so this is the assembly
+        validate: function(p) {
+            if (p.joint === 'dowel') {
+                // The hole in the stile stops at least 6 mm short of its outer edge
+                var minRail = frameDowel(p.thickness).len / 2 + 1 + 6;
+                if (p.railWidth < minRail) return assemblyMinError(this, 'railWidth', minRail);
+            }
+            // An opening of at least 20 mm
+            var minSize = 2 * p.railWidth + 20;
+            if (p.width < minSize) return assemblyMinError(this, 'width', minSize);
+            if (p.height < minSize) return assemblyMinError(this, 'height', minSize);
+            return null;
+        },
+        dims: function(p) { return formatMm(p.width) + '×' + formatMm(p.height); },
+        build: function(p) {
+            var W = p.width, H = p.height, R = p.railWidth, T = p.thickness;
+            // Tools reach this far past the surface they open, so no tool face lies on a part face
+            var E = 0.5;
+            var specs = [];
+            var stileX = W / 2 - R / 2;
+            function member(key, n, w, extra) {
+                return Object.assign({ type: 'Board', w: w, h: R, d: T, labelKey: key, labelVars: { n: n } }, extra);
+            }
+            if (p.joint === 'miter') {
+                // 45° at both ends: the bottom edge is w long, the top edge w − 2R. The outer
+                // edge of every member is its bottom, turned outwards.
+                var miter = { angleStart: 45, angleEnd: 45 };
+                specs.push(member('asm.frame.rail', 1, W, Object.assign({ px: 0, py: H - R / 2, pz: 0, rz: Math.PI }, miter)));
+                specs.push(member('asm.frame.rail', 2, W, Object.assign({ px: 0, py: R / 2, pz: 0 }, miter)));
+                specs.push(member('asm.frame.stile', 1, H, Object.assign({ px: -stileX, py: H / 2, pz: 0, rz: -Math.PI / 2 }, miter)));
+                specs.push(member('asm.frame.stile', 2, H, Object.assign({ px: stileX, py: H / 2, pz: 0, rz: Math.PI / 2 }, miter)));
+                return specs;
+            }
+            if (p.joint === 'halfLap') {
+                // Half the thickness off over the rail width at both ends: the front half (+Z)
+                // of the rails, the back half of the stiles. Turning about Z keeps Z, so the
+                // cuts stay on the same side for both parts of a kind.
+                var laps = function(len, sign) {
+                    return [-1, 1].map(function(s) {
+                        return {
+                            type: 'Board', w: R + E, h: R + 2 * E, d: T / 2 + E,
+                            px: s * (len / 2 - R / 2 + E / 2), py: 0, pz: sign * (T / 4 + E / 2)
+                        };
+                    });
+                };
+                var railLaps = laps(W, 1);
+                var stileLaps = laps(H, -1);
+                specs.push(member('asm.frame.rail', 1, W, { px: 0, py: H - R / 2, pz: 0, cuts: railLaps }));
+                specs.push(member('asm.frame.rail', 2, W, { px: 0, py: R / 2, pz: 0, rz: Math.PI, cuts: railLaps }));
+                specs.push(member('asm.frame.stile', 1, H, { px: -stileX, py: H / 2, pz: 0, rz: Math.PI / 2, cuts: stileLaps }));
+                specs.push(member('asm.frame.stile', 2, H, { px: stileX, py: H / 2, pz: 0, rz: -Math.PI / 2, cuts: stileLaps }));
+                return specs;
+            }
+            // Dowels: rails between the stiles, the joint plane at x = ±(W/2 − R)
+            var dw = frameDowel(T);
+            var railLen = W - 2 * R;
+            // Hole depth on either side of the joint: half a dowel and 1 mm for glue
+            var depth = dw.len / 2 + 1;
+            // Two pins across the rail where they keep a diameter of wood to the edges and
+            // two between them; the set is symmetric, so turned parts keep the same holes
+            var offsets = R >= 4 * dw.dia ? [-R / 4, R / 4] : [0];
+            var railHoles = [];
+            var stileHoles = [];
+            [-1, 1].forEach(function(s) {
+                offsets.forEach(function(o) {
+                    // Into the end of the rail, along its X
+                    railHoles.push({
+                        type: 'Dowel', r: dw.dia / 2, h: depth + E,
+                        px: s * (railLen / 2 - depth / 2 + E / 2), py: o, pz: 0, rz: Math.PI / 2
+                    });
+                    // Into the inner edge of the stile (its −Y, turned towards the middle),
+                    // across the rail at that end
+                    stileHoles.push({
+                        type: 'Dowel', r: dw.dia / 2, h: depth + E,
+                        px: s * (H / 2 - R / 2) + o, py: -R / 2 + depth / 2 - E / 2, pz: 0
+                    });
+                });
+            });
+            specs.push(member('asm.frame.rail', 1, railLen, { px: 0, py: H - R / 2, pz: 0, cuts: railHoles }));
+            specs.push(member('asm.frame.rail', 2, railLen, { px: 0, py: R / 2, pz: 0, rz: Math.PI, cuts: railHoles }));
+            specs.push(member('asm.frame.stile', 1, H, { px: -stileX, py: H / 2, pz: 0, rz: Math.PI / 2, cuts: stileHoles }));
+            specs.push(member('asm.frame.stile', 2, H, { px: stileX, py: H / 2, pz: 0, rz: -Math.PI / 2, cuts: stileHoles }));
+            var n = 0;
+            [-1, 1].forEach(function(s) {
+                [R / 2, H - R / 2].forEach(function(y) {
+                    offsets.forEach(function(o) {
+                        specs.push({
+                            type: 'Dowel', r: dw.dia / 2, h: dw.len, bought: true,
+                            px: s * (W / 2 - R), py: y + o, pz: 0, rz: Math.PI / 2,
+                            labelKey: 'asm.frame.dowel', labelVars: { n: ++n }
+                        });
+                    });
+                });
+            });
+            return specs;
+        }
+    });
 
     // Subtract a tool given in the target's own frame and record it as a target-local csgOp,
     // so Save → Reload replays it. The tool mesh is transient.
@@ -5221,6 +5374,7 @@ window.addEventListener('load', function() {
             mesh.rotation.set(spec.rx || 0, spec.ry || 0, spec.rz || 0);
             if (spec.labelKey) mesh.userData.label = t(spec.labelKey, spec.labelVars);
             else if (spec.label) mesh.userData.label = spec.label;
+            if (spec.bought) mesh.userData.bought = true;
             if (spec.cuts && spec.cuts.length) {
                 spec.cuts.forEach(function(cut) { cutLocalTool(mesh, cut); });
                 applyPieceColors(mesh);

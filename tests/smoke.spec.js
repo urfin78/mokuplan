@@ -1470,3 +1470,100 @@ test('assembly dialog shows what is wrong, inserts on Enter and closes on Escape
     await expect(modal).not.toHaveClass(/open/);
     expect(await count()).toBe(2);
 });
+
+test('frame of four rails: every corner joint fits, parts merge on the sheet, cuts survive save/reload', async ({ page }) => {
+    await gotoApp(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        const THREE = app.THREE;
+        app.setLanguage('en');
+        function volume(geo) {
+            const p = geo.attributes.position;
+            const idx = geo.index;
+            const n = idx ? idx.count : p.count;
+            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+            let v = 0;
+            for (let i = 0; i < n; i += 3) {
+                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
+                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
+                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
+                v += a.dot(b.cross(c)) / 6;
+            }
+            return v;
+        }
+        function overlap(m1, m2) {
+            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
+        }
+        // A dowel 0.05 mm thinner at the same place: the BSP leaves slivers where a dowel's wall
+        // lies exactly on the wall of its hole, so the fit is measured with a little play
+        function thinDowel(d) {
+            const ud = d.userData;
+            const thin = new THREE.Mesh(new THREE.CylinderGeometry(ud.r - 0.05, ud.r - 0.05, ud.h, 32));
+            d.updateMatrixWorld(true);
+            d.matrixWorld.decompose(thin.position, thin.quaternion, thin.scale);
+            thin.updateMatrixWorld(true);
+            return thin;
+        }
+        const asm = app.builtInAssemblies.find((a) => a.key === 'frame');
+        const W = 400, H = 300, R = 45, T = 20;
+        const out = {};
+        ['miter', 'halfLap', 'dowel'].forEach((joint) => {
+            app.restoreScene(JSON.stringify({ pieces: [], groups: [], rulers: [] }));
+            const inserted = app.addAssembly(asm, { width: W, height: H, railWidth: R, thickness: T, joint });
+            app.scene.updateMatrixWorld(true);
+            const all = app.getPieces();
+            const members = all.filter((m) => m.userData.type === 'Board');
+            const dowels = all.filter((m) => m.userData.type === 'Dowel');
+            const box = new THREE.Box3();
+            all.forEach((m) => box.expandByObject(m));
+            let maxOverlap = 0;
+            members.forEach((m, i) => {
+                members.slice(i + 1).forEach((o) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, o))); });
+                dowels.forEach((d) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, thinDowel(d)))); });
+            });
+            // The members fill the outer size minus the opening, less the holes
+            const wood = members.reduce((s, m) => s + volume(m.geometry), 0);
+            const holes = members.reduce((s, m) => s + m.userData.w * m.userData.h * m.userData.d, 0) - wood;
+            const sheet = app.buildWorkshopSheet();
+            const before = all.map((m) => volume(m.geometry));
+            app.restoreScene(app.serializeScene());
+            out[joint] = {
+                inserted,
+                size: box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 100) / 100),
+                notches: all.map((m) => m.userData.notches),
+                bought: dowels.every((d) => d.userData.bought === true),
+                maxOverlap,
+                frameWood: (joint === 'dowel' ? wood + holes : wood) - (W * H - (W - 2 * R) * (H - 2 * R)) * T,
+                parts: Array.from(sheet.querySelector('tbody').querySelectorAll('tr')).map((r) => r.children[2].textContent + ' ' + r.children[3].textContent),
+                drillPages: sheet.querySelectorAll('.sheet-drill').length,
+                reloadDiff: Math.max(...app.getPieces().map((m, i) => Math.abs(volume(m.geometry) - before[i])))
+            };
+        });
+        out.tooNarrow = asm.validate({ width: 400, height: 300, railWidth: 20, thickness: 20, joint: 'dowel' });
+        out.noOpening = asm.validate({ width: 100, height: 300, railWidth: 45, thickness: 20, joint: 'miter' });
+        out.rejected = app.addAssembly(asm, { railWidth: 20, joint: 'dowel' });
+        return out;
+    });
+
+    ['miter', 'halfLap', 'dowel'].forEach((joint) => {
+        const r = result[joint];
+        expect(r.inserted).toBe(true);
+        expect(r.size).toEqual([400, 300, 20]);
+        expect(r.maxOverlap).toBeLessThan(0.1);
+        expect(Math.abs(r.frameWood)).toBeLessThan(0.1);
+        expect(r.reloadDiff).toBeLessThan(0.01);
+    });
+    expect(result.miter.notches).toEqual([0, 0, 0, 0]);
+    expect(result.miter.parts).toEqual(['2× Rail', '2× Stile']);
+    // Front half off the rails, back half off the stiles, at both ends
+    expect(result.halfLap.notches).toEqual([2, 2, 2, 2]);
+    expect(result.halfLap.parts).toEqual(['2× Rail', '2× Stile']);
+    // 45 mm rails take two 8 mm pins per corner
+    expect(result.dowel.notches).toEqual([4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(result.dowel.bought).toBe(true);
+    expect(result.dowel.parts).toEqual(['2× Rail', '2× Stile', '8× Dowel']);
+    expect(result.dowel.drillPages).toBe(1);
+    expect(result.tooNarrow).toBe('Rail width (mm): at least 27 mm');
+    expect(result.noOpening).toBe('Outer width (mm): at least 110 mm');
+    expect(result.rejected).toBe(false);
+});
