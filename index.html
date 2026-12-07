@@ -577,9 +577,16 @@
     #print-sheet .sheet-stock-bar-title { font-size: 9pt; font-weight: 600; margin-bottom: 1pt; }
     #print-sheet .sheet-stock-bar-text { font-size: 8.5pt; margin-top: 1pt; }
     #print-sheet .sheet-stock-warn { color: #c8452f; font-weight: 600; }
-    #print-sheet .sheet-template-tile { break-inside: avoid; margin-bottom: 4mm; }
+    /* Templates on one sheet each sit side by side while a line has room, spread evenly over it */
+    #print-sheet .sheet-template-tiles { display: flex; flex-wrap: wrap; justify-content: space-evenly; align-items: flex-start; gap: 6mm; }
+    #print-sheet .sheet-template-tile { flex: 0 0 auto; break-inside: avoid; }
+    #print-sheet .sheet-template-foot { flex: 0 0 auto; width: 102mm; break-inside: avoid; }
+    #print-sheet .sheet-template-foot h2 { font-size: 11pt; }
+    #print-sheet .sheet-template-foot .sheet-cuts-hint { font-size: 8pt; }
+    #print-sheet .sheet-template-foot svg, #print-sheet .sheet-templates > svg { display: block; margin-bottom: 3mm; }
     #print-sheet .sheet-template-tile > svg { display: block; outline: 0.5pt solid #999; outline-offset: -0.5pt; }
-    #print-sheet .sheet-template-head { display: flex; justify-content: space-between; align-items: center; font-size: 9pt; font-weight: 600; }
+    /* One line of fixed height, which the paper heights in SHEET_TEMPLATE_PAPER and TEMPLATE_PAPERS count on */
+    #print-sheet .sheet-template-head { height: 5mm; line-height: 5mm; font-size: 8pt; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #print-sheet .sheet-view { break-inside: avoid; }
     /* Separate borders: collapsed hairlines get dropped in Chrome's print preview */
     #print-sheet table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 9pt; }
@@ -667,6 +674,7 @@
             <div class="menu-sep"></div>
             <div class="menu-item" id="menu-export-csv" data-i18n="toolbar.exportCsv">Export CSV</div>
             <div class="menu-item" id="menu-print-sheet" data-i18n="toolbar.printSheet">Print Workshop Sheet</div>
+            <div class="menu-item" id="menu-print-templates" data-i18n="toolbar.printTemplates">Print Templates 1:1</div>
             <div class="menu-item" id="menu-stock" data-i18n="toolbar.stock">Stock Material…</div>
             <div class="menu-item" id="menu-catalog" data-i18n="toolbar.catalog">Stock Catalog…</div>
             <div class="menu-item" id="menu-colors" data-i18n="toolbar.colors">Colors…</div>
@@ -1030,6 +1038,7 @@ window.addEventListener('load', function() {
             'toolbar.clearAll': 'Clear All',
             'toolbar.exportCsv': 'Export CSV',
             'toolbar.printSheet': 'Print Workshop Sheet',
+            'toolbar.printTemplates': 'Print Templates 1:1',
             'toolbar.exportPng': 'Export View as PNG',
             'sheet.title': 'Workshop Sheet',
             'sheet.overall': 'Overall size (W × H × D)',
@@ -1083,6 +1092,9 @@ window.addEventListener('load', function() {
             'sheet.template.hint': 'Print at 100 % scale, not "fit to page", and check the 100 mm line with a ruler. Line up the crosses of neighbouring sheets, glue the template onto the board and saw along the line. Sawing uses the template up: print sheets marked "print 2×" that many times, one set per part.',
             'sheet.template.sheet': 'Pos. {pos} · {name} · sheet {n} of {total}',
             'sheet.template.copies': 'print {count}×',
+            'sheet.template.one': 'Pos. {pos} · {name}',
+            'sheet.template.askA3': 'The templates for Pos. {pos} do not fit on an A4 sheet in one piece, but need fewer sheets on A3. Print them on A3, as a second print job after the A4 one?\n\nCancel splits them over A4 sheets.',
+            'sheet.template.none': 'The model has no parts with a full-size template. Parts get one when their outline has many angled edges.',
             'sheet.template.check': '100 mm',
             'sheet.empty': 'The model is empty — nothing to print.',
             'sheet.stock.summary': 'Stock material:',
@@ -1429,6 +1441,7 @@ window.addEventListener('load', function() {
             'toolbar.clearAll': 'Alles löschen',
             'toolbar.exportCsv': 'CSV-Export',
             'toolbar.printSheet': 'Werkstattblatt drucken',
+            'toolbar.printTemplates': 'Schablonen 1:1 drucken',
             'toolbar.exportPng': 'Ansicht als PNG exportieren',
             'sheet.title': 'Werkstattblatt',
             'sheet.overall': 'Gesamtmaß (B × H × T)',
@@ -1482,6 +1495,9 @@ window.addEventListener('load', function() {
             'sheet.template.hint': 'Mit 100 % drucken, nicht „an Seite anpassen“, und die 100-mm-Linie mit dem Lineal prüfen. Die Kreuze benachbarter Blätter aufeinanderlegen, die Schablone auf das Brett kleben und entlang der Linie sägen. Beim Sägen wird die Schablone verbraucht: Blätter mit „2× drucken“ entsprechend oft drucken, einen Satz je Teil.',
             'sheet.template.sheet': 'Pos. {pos} · {name} · Blatt {n} von {total}',
             'sheet.template.copies': '{count}× drucken',
+            'sheet.template.one': 'Pos. {pos} · {name}',
+            'sheet.template.askA3': 'Die Schablonen für Pos. {pos} passen nicht am Stück auf ein A4-Blatt, brauchen auf A3 aber weniger Blätter. Auf A3 drucken, als zweiten Druckauftrag nach dem A4-Druck?\n\nAbbrechen verteilt sie auf A4-Blätter.',
+            'sheet.template.none': 'Das Modell hat keine Teile mit Schablone 1:1. Ein Teil bekommt eine, wenn sein Umriss viele schräge Kanten hat.',
             'sheet.template.check': '100 mm',
             'sheet.empty': 'Das Modell ist leer – nichts zu drucken.',
             'sheet.stock.summary': 'Ausgangsmaterial:',
@@ -6660,9 +6676,16 @@ window.addEventListener('load', function() {
     var SHEET_CUT_MAX_EDGES = 52;
     // With more angled edges than this a part is a shape: it gets a template instead of a table of cuts
     var SHEET_CUT_TABLE_MAX_EDGES = 6;
-    // Full-size templates, in mm. The width fills an A4 page inside its 12 mm margins.
-    var SHEET_TEMPLATE_W = 186;
-    var SHEET_TEMPLATE_H = 235;
+    // Paper for full-size templates, in mm: w fills the page inside its 12 mm margins, h is the
+    // tallest template a page takes below the one-line sheet head. On the workshop sheet that
+    // leaves room for the page title, the hint and the 100 mm control line above the first one.
+    var SHEET_TEMPLATE_PAPER = { name: 'A4', w: 186, h: 235 };
+    // File → Print Templates 1:1 puts title, hint and control line at the end, so a page takes all
+    // but 15 mm of its height (head and slack). A3 only for templates A4 would split.
+    var TEMPLATE_PAPERS = {
+        A4: { name: 'A4', w: 186, h: 258 },
+        A3: { name: 'A3', w: 273, h: 382 }
+    };
     var SHEET_TEMPLATE_MARGIN = 8;
     var SHEET_TEMPLATE_OVERLAP = 16;
     // A part needing more sheets than this is too big to print as a template
@@ -8382,12 +8405,44 @@ window.addEventListener('load', function() {
         return starts;
     }
 
-    function templateLayout(outline) {
-        var columns = templateTileStarts(outline.width, SHEET_TEMPLATE_W);
+    function templateLayout(outline, paper) {
+        paper = paper || SHEET_TEMPLATE_PAPER;
+        var columns = templateTileStarts(outline.width, paper.w);
         // A part that fits gets a sheet only as tall as needed, so several fit on one page
-        var tileH = Math.min(outline.height + 2 * SHEET_TEMPLATE_MARGIN, SHEET_TEMPLATE_H);
+        var tileH = Math.min(outline.height + 2 * SHEET_TEMPLATE_MARGIN, paper.h);
         var rows = templateTileStarts(outline.height, tileH);
         return { columns: columns, rows: rows, tileH: tileH, count: columns.length * rows.length };
+    }
+
+    // The outline turned a quarter turn (not mirrored), so a long part can lie along the paper
+    function rotateOutline(outline) {
+        var turn = function(p) { return [outline.height - p[1], p[0]]; };
+        return {
+            width: outline.height,
+            height: outline.width,
+            edges: outline.edges.map(function(e) { return { a: turn(e.a), b: turn(e.b) }; }),
+            holes: outline.holes.map(function(hole) {
+                var turned = Object.assign({}, hole);
+                if (hole.bore) {
+                    turned.a = turn(hole.a);
+                    turned.b = turn(hole.b);
+                } else {
+                    var c = turn([hole.u, hole.v]);
+                    turned.u = c[0];
+                    turned.v = c[1];
+                }
+                return turned;
+            })
+        };
+    }
+
+    // The template on this paper as it is, or turned when that needs fewer sheets
+    function fitTemplate(outline, paper) {
+        var straight = { outline: outline, rotated: false, layout: templateLayout(outline, paper) };
+        if (straight.layout.count === 1) return straight;
+        var turned = rotateOutline(outline);
+        var layout = templateLayout(turned, paper);
+        return layout.count < straight.layout.count ? { outline: turned, rotated: true, layout: layout } : straight;
     }
 
     function drawRegistrationCross(svg, x, y) {
@@ -8397,47 +8452,67 @@ window.addEventListener('load', function() {
         svgEl('line', { x1: x, y1: y - 3, x2: x, y2: y + 3 }, g);
     }
 
-    // Full-size outline on as many sheets as it takes. The SVG units are mm and the SVG is sized
-    // in mm, so the print comes out at 1:1 as long as the print dialog does not scale it.
-    function buildTemplateTiles(parent, group, pos, outline) {
-        var layout = templateLayout(outline);
-        var name = commonLabel(group.labels) || typeName(group.mesh.userData.type);
+    // Head of a template sheet: what it shows, then a control line to check the print scale with a ruler
+    function buildTemplateHead(tile, group, text) {
         // Sawing uses a glued-on template up, so each part needs its own print
         var copies = group.members.length;
+        var head = sheetEl('div', 'sheet-template-head', tile);
+        sheetEl('span', null, head).textContent = text +
+            (copies > 1 ? ' · ' + t('sheet.template.copies', { count: copies }) : '');
+        return head;
+    }
+
+    // 100 mm line to check the print scale with a ruler. Once per print is enough: the printer
+    // scales every page of a job alike.
+    function drawControlLine(parent) {
+        var bar = svgEl('svg', { width: '102mm', height: '6mm', viewBox: '0 0 102 6' }, parent);
+        var barLines = svgEl('g', { stroke: '#000', 'stroke-width': 0.3 }, bar);
+        svgEl('line', { x1: 1, y1: 3, x2: 101, y2: 3 }, barLines);
+        svgEl('line', { x1: 1, y1: 1, x2: 1, y2: 5 }, barLines);
+        svgEl('line', { x1: 101, y1: 1, x2: 101, y2: 5 }, barLines);
+        svgEl('text', {
+            x: 51, y: 2.4, 'text-anchor': 'middle', 'font-size': 2.4, 'font-family': 'Arial, sans-serif'
+        }, bar).textContent = t('sheet.template.check');
+        return bar;
+    }
+
+    // Outline and holes at 1:1 into an SVG in mm, the top edge of the part at topV
+    function drawTemplateOutline(svg, outline, topV) {
+        outline.edges.forEach(function(e) {
+            svgEl('line', {
+                x1: e.a[0], y1: topV - e.a[1], x2: e.b[0], y2: topV - e.b[1],
+                stroke: '#000', 'stroke-width': 0.35, 'stroke-linecap': 'round'
+            }, svg);
+        });
+        drawOutlineHoles(svg, outline.holes, function(u) { return u; }, function(v) { return topV - v; }, 1, 0.35);
+    }
+
+    // Full-size outline on as many sheets as it takes. The SVG units are mm and the SVG is sized
+    // in mm, so the print comes out at 1:1 as long as the print dialog does not scale it.
+    function buildTemplateTiles(parent, group, pos, outline, paper) {
+        paper = paper || SHEET_TEMPLATE_PAPER;
+        var layout = templateLayout(outline, paper);
+        var name = commonLabel(group.labels) || typeName(group.mesh.userData.type);
         var number = 0;
         layout.rows.forEach(function(startV, row) {
             layout.columns.forEach(function(startU, col) {
                 number++;
                 var tile = sheetEl('div', 'sheet-template-tile', parent);
-                var head = sheetEl('div', 'sheet-template-head', tile);
-                sheetEl('span', null, head).textContent = t('sheet.template.sheet', {
-                    pos: pos, name: name, n: number, total: layout.count
-                }) + (copies > 1 ? ' · ' + t('sheet.template.copies', { count: copies }) : '');
-                // Control line to check the print scale with a ruler
-                var bar = svgEl('svg', { width: '104mm', height: '6mm', viewBox: '0 0 104 6' }, head);
-                var barLines = svgEl('g', { stroke: '#000', 'stroke-width': 0.3 }, bar);
-                svgEl('line', { x1: 2, y1: 3, x2: 102, y2: 3 }, barLines);
-                svgEl('line', { x1: 2, y1: 1, x2: 2, y2: 5 }, barLines);
-                svgEl('line', { x1: 102, y1: 1, x2: 102, y2: 5 }, barLines);
-                svgEl('text', {
-                    x: 52, y: 2.4, 'text-anchor': 'middle', 'font-size': 2.4, 'font-family': 'Arial, sans-serif'
-                }, bar).textContent = t('sheet.template.check');
+                // A template on one sheet is only as wide as it is, so narrow ones share a line; split
+                // ones fill the paper, their crosses sit at its edges
+                var tileW = layout.count === 1 ? outline.width + 2 * SHEET_TEMPLATE_MARGIN : paper.w;
+                tile.style.width = tileW + 'mm';
+                buildTemplateHead(tile, group, layout.count === 1 ? t('sheet.template.one', { pos: pos, name: name }) :
+                    t('sheet.template.sheet', { pos: pos, name: name, n: number, total: layout.count }));
 
                 var svg = svgEl('svg', {
-                    width: SHEET_TEMPLATE_W + 'mm', height: layout.tileH + 'mm',
-                    viewBox: startU + ' 0 ' + SHEET_TEMPLATE_W + ' ' + layout.tileH
+                    width: tileW + 'mm', height: layout.tileH + 'mm',
+                    viewBox: startU + ' 0 ' + tileW + ' ' + layout.tileH
                 }, tile);
                 // Sheet rows count down from the top of the part
-                var topV = outline.height + SHEET_TEMPLATE_MARGIN - row * (layout.tileH - SHEET_TEMPLATE_OVERLAP);
-                outline.edges.forEach(function(e) {
-                    svgEl('line', {
-                        x1: e.a[0], y1: topV - e.a[1], x2: e.b[0], y2: topV - e.b[1],
-                        stroke: '#000', 'stroke-width': 0.35, 'stroke-linecap': 'round'
-                    }, svg);
-                });
-                drawOutlineHoles(svg, outline.holes, function(u) { return u; }, function(v) { return topV - v; }, 1, 0.35);
+                drawTemplateOutline(svg, outline, outline.height + SHEET_TEMPLATE_MARGIN - row * (layout.tileH - SHEET_TEMPLATE_OVERLAP));
                 // Crosses at the middle of each overlap with a neighbour
-                var endU = startU + SHEET_TEMPLATE_W;
+                var endU = startU + paper.w;
                 var inset = 8;
                 var crossU = [];
                 if (col > 0) crossU.push(startU + SHEET_TEMPLATE_OVERLAP / 2);
@@ -8455,6 +8530,48 @@ window.addEventListener('load', function() {
                 });
             });
         });
+    }
+
+    // Templates for File → Print Templates 1:1, each fitted to A4 and to A3. No sheet limit, so
+    // parts too long for the workshop sheet's templates get one too.
+    function templatePrintPlan(rows) {
+        return cutOutlineEntries(rows).filter(function(entry) {
+            return entry && isTemplateOutline(entry.outline);
+        }).map(function(entry) {
+            return {
+                entry: entry,
+                A4: fitTemplate(entry.outline, TEMPLATE_PAPERS.A4),
+                A3: fitTemplate(entry.outline, TEMPLATE_PAPERS.A3)
+            };
+        });
+    }
+
+    // A3 is only offered for templates A4 would split and A3 splits less
+    function templateWantsA3(item) {
+        return item.A4.layout.count > 1 && item.A3.layout.count < item.A4.layout.count;
+    }
+
+    // One print job on one paper size: the print preview lays out every page in the size of the
+    // plain @page rule, so a job cannot mix paper sizes
+    function buildTemplatePrint(parent, items, paper) {
+        if (paper !== TEMPLATE_PAPERS.A4) {
+            // Comes after the A4 rule in <head>, so it wins until afterprint clears the sheet
+            var style = document.createElement('style');
+            style.textContent = '@page { size: ' + paper.name + ' portrait; margin: 12mm; }';
+            parent.appendChild(style);
+        }
+        var page = sheetEl('section', 'sheet-page sheet-template-print', parent);
+        var tiles = sheetEl('div', 'sheet-template-tiles', page);
+        items.forEach(function(item) {
+            var fit = item[paper.name];
+            buildTemplateTiles(tiles, item.entry.group, item.entry.pos, fit.outline, paper);
+        });
+        // Title, hint and control line once, after the templates: on top they would take room
+        // from the first page. A narrow block among the templates, so it fits beside a narrow one instead of taking a page.
+        var foot = sheetEl('div', 'sheet-template-foot', tiles);
+        sheetEl('h2', null, foot).textContent = t('sheet.template') + ' · ' + paper.name;
+        sheetEl('p', 'sheet-cuts-hint', foot).textContent = t('sheet.template.hint');
+        drawControlLine(foot);
     }
 
     // Outline of a cut board with a letter on each angled cut, plus a table of those cuts
@@ -8547,6 +8664,28 @@ window.addEventListener('load', function() {
         };
     }
 
+    // Cut outline per parts list row, rows with the same outline merged into the entry of the
+    // first of them; null for the other rows and for rows without an outline
+    function cutOutlineEntries(rows) {
+        var sameOutline = {};
+        var keyOfRow = rows.map(function(group, r) {
+            var ud = group.mesh.userData;
+            var outline = ud.type === 'Board' && ud.csgModified ? pieceCutOutline(group.mesh) : null;
+            if (!outline) return null;
+            var key = outlineKey(outline);
+            (sameOutline[key] = sameOutline[key] || []).push({ group: group, pos: r + 1, outline: outline });
+            return key;
+        });
+        return keyOfRow.map(function(key, r) {
+            return key && sameOutline[key][0].pos === r + 1 ? mergeCutEntries(sameOutline[key]) : null;
+        });
+    }
+
+    // Many angled edges make a shape to saw freehand along a line, not cuts to set a saw to
+    function isTemplateOutline(outline) {
+        return outline.cuts.length > SHEET_CUT_TABLE_MAX_EDGES;
+    }
+
     // Page with one drawing per parts list row that needs an angled saw cut, rows with the same
     // outline sharing one; no page without any
     function buildCutsPage(parent, rows) {
@@ -8559,15 +8698,7 @@ window.addEventListener('load', function() {
             sheetEl('p', 'sheet-cuts-hint', page).textContent = t('sheet.cuts.hint');
             grid = sheetEl('div', 'sheet-views', page);
         }
-        var sameOutline = {};
-        var keyOfRow = rows.map(function(group, r) {
-            var ud = group.mesh.userData;
-            var outline = ud.type === 'Board' && ud.csgModified ? pieceCutOutline(group.mesh) : null;
-            if (!outline) return null;
-            var key = outlineKey(outline);
-            (sameOutline[key] = sameOutline[key] || []).push({ group: group, pos: r + 1, outline: outline });
-            return key;
-        });
+        var entries = cutOutlineEntries(rows);
         var templates = [];
         rows.forEach(function(group, r) {
             var ud = group.mesh.userData;
@@ -8576,13 +8707,11 @@ window.addEventListener('load', function() {
                 ensurePage();
                 buildMiterFigure(grid, group, r + 1);
             }
-            var key = keyOfRow[r];
             // Drawn once, where the first of its rows comes
-            if (!key || sameOutline[key][0].pos !== r + 1) return;
-            var entry = mergeCutEntries(sameOutline[key]);
+            var entry = entries[r];
+            if (!entry) return;
             ensurePage();
-            // Many angled edges make a shape to saw freehand along a line, not cuts to set a saw to
-            var isContour = entry.outline.cuts.length > SHEET_CUT_TABLE_MAX_EDGES &&
+            var isContour = isTemplateOutline(entry.outline) &&
                 templateLayout(entry.outline).count <= SHEET_TEMPLATE_MAX_TILES;
             if (isContour) {
                 buildContourFigure(grid, entry.group, entry.pos, entry.outline);
@@ -8595,8 +8724,10 @@ window.addEventListener('load', function() {
         var templatePage = sheetEl('section', 'sheet-page sheet-templates', parent);
         sheetEl('h2', null, templatePage).textContent = t('sheet.template');
         sheetEl('p', 'sheet-cuts-hint', templatePage).textContent = t('sheet.template.hint');
+        drawControlLine(templatePage);
+        var templateTiles = sheetEl('div', 'sheet-template-tiles', templatePage);
         templates.forEach(function(item) {
-            buildTemplateTiles(templatePage, item.group, item.pos, item.outline);
+            buildTemplateTiles(templateTiles, item.group, item.pos, item.outline);
         });
     }
 
@@ -10757,10 +10888,41 @@ window.addEventListener('load', function() {
         });
     }
 
+    // Print jobs still to come: the A3 templates follow the A4 ones in a job of their own
+    var pendingTemplatePrints = [];
+
+    function printTemplates() {
+        var plan = pieces.length === 0 ? [] : templatePrintPlan(groupIdenticalPieces());
+        if (plan.length === 0) {
+            alert(t('sheet.template.none'));
+            return;
+        }
+        var big = plan.filter(templateWantsA3);
+        var useA3 = big.length > 0 && confirm(t('sheet.template.askA3', {
+            pos: big.map(function(item) { return item.entry.pos; }).join(', ')
+        }));
+        var onA4 = useA3 ? plan.filter(function(item) { return !templateWantsA3(item); }) : plan;
+        pendingTemplatePrints = [];
+        if (onA4.length > 0) pendingTemplatePrints.push({ items: onA4, paper: TEMPLATE_PAPERS.A4 });
+        if (useA3) pendingTemplatePrints.push({ items: big, paper: TEMPLATE_PAPERS.A3 });
+        printNextTemplates();
+    }
+
+    function printNextTemplates() {
+        var job = pendingTemplatePrints.shift();
+        if (!job) return;
+        printSheet.textContent = '';
+        buildTemplatePrint(printSheet, job.items, job.paper);
+        document.body.classList.add('print-sheet-active');
+        window.print();
+    }
+
     window.addEventListener('afterprint', function() {
         if (!document.body.classList.contains('print-sheet-active')) return;
         document.body.classList.remove('print-sheet-active');
         printSheet.textContent = '';
+        // Next job only once this dialog is closed and the sheet is cleared
+        if (pendingTemplatePrints.length > 0) setTimeout(printNextTemplates, 0);
     });
 
     // ============================================================
@@ -11313,6 +11475,7 @@ window.addEventListener('load', function() {
     });
     document.getElementById('menu-export-csv').addEventListener('click', exportCSV);
     document.getElementById('menu-print-sheet').addEventListener('click', printWorkshopSheet);
+    document.getElementById('menu-print-templates').addEventListener('click', printTemplates);
     document.getElementById('menu-stock').addEventListener('click', openStockModal);
     document.getElementById('stock-cancel').addEventListener('click', closeStockModal);
     document.getElementById('stock-confirm').addEventListener('click', confirmStockModal);
@@ -11580,6 +11743,19 @@ window.addEventListener('load', function() {
             // Workshop output: sheet DOM builder and the state-neutral offscreen render
             buildWorkshopSheet: buildWorkshopSheet,
             renderViewToDataURL: renderViewToDataURL,
+            // File → Print Templates 1:1: which templates A3 is offered for, and one print job on
+            // 'A4' or 'A3' (all templates, or those of the given positions) built into a fresh element
+            templatesWantingA3: function() {
+                return templatePrintPlan(groupIdenticalPieces()).filter(templateWantsA3).map(function(item) { return item.entry.pos; });
+            },
+            buildTemplatePrint: function(paperName, positions) {
+                var el = document.createElement('div');
+                var items = templatePrintPlan(groupIdenticalPieces()).filter(function(item) {
+                    return !positions || positions.indexOf(item.entry.pos) !== -1;
+                });
+                buildTemplatePrint(el, items, TEMPLATE_PAPERS[paperName]);
+                return el;
+            },
             // Stock material: cutting plan per cross-section and the settings the dialog writes
             buildStockPlan: function() { return buildStockPlan(groupIdenticalPieces()); },
             setStockSettings: restoreStock,

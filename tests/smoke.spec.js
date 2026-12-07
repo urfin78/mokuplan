@@ -397,6 +397,84 @@ test('workshop sheet prints a shape with many angled edges as a full-size templa
     expect(result.lines).toEqual([true, true]);
 });
 
+test('template print fits each template on A4, turned if that helps, and offers A3 only for those A4 splits', async ({ page }) => {
+    await gotoApp(page);
+
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        app.setLanguage('en');
+        const notches = (xs, py, size) => xs.map((px) => ({
+            op: 'subtract',
+            tool: { type: 'Board', local: true, px, py, pz: 0, rx: 0, ry: 0, rz: Math.PI / 4, w: size, h: size, d: 30 }
+        }));
+        const board = (id, label, w, h, csgOps) => ({
+            type: 'Board', id, label, px: 0, py: id * 400, pz: 0, rx: 0, ry: 0, rz: 0,
+            w, h, d: 18, notches: csgOps.length, csgModified: true, csgOps
+        });
+        app.restoreScene(JSON.stringify({
+            pieces: [
+                // Too long for A4 and A3: split either way, into fewer sheets on A3
+                board(1, 'Crest', 3400, 300, notches([-1500, -1000, -500, 0, 500, 1000, 1500], 150, 150)),
+                // Too wide for A4, fits turned
+                board(2, 'Gable', 200, 100, notches([-60, -20, 20, 60], 50, 30)),
+                // Too long for A4 either way, fits A3 turned
+                board(3, 'Arch', 300, 100, notches([-120, -80, -40, 0, 40, 80, 120], 50, 30)),
+                // 256 mm with its margin: fits A4 turned, as the compact print leaves nearly the whole page
+                board(4, 'Apron', 240, 60, notches([-90, -60, -30, 0, 30, 60, 90], 30, 20))
+            ],
+            groups: []
+        }));
+        const tiles = (el) => Array.from(el.querySelectorAll('.sheet-template-tile')).map((tile) => {
+            const svg = tile.querySelector(':scope > svg');
+            return {
+                head: tile.querySelector('.sheet-template-head span').textContent,
+                controlLine: tile.querySelectorAll('.sheet-template-head svg').length,
+                size: [svg.getAttribute('width'), svg.getAttribute('height'), svg.getAttribute('viewBox')],
+                lines: svg.querySelectorAll(':scope > line').length
+            };
+        });
+        const a4 = app.buildTemplatePrint('A4');
+        const a3 = app.buildTemplatePrint('A3', app.templatesWantingA3());
+        return {
+            wantA3: app.templatesWantingA3(),
+            a4Title: a4.querySelector('h2').textContent,
+            a4Style: a4.querySelector('style'),
+            a4ControlLines: a4.querySelectorAll('.sheet-template-foot svg').length,
+            a4: tiles(a4),
+            a3Title: a3.querySelector('h2').textContent,
+            a3Style: a3.querySelector('style').textContent,
+            a3: tiles(a3)
+        };
+    });
+
+    expect(result.wantA3).toEqual([1, 3]);
+    expect(result.a4Title).toBe('Full-size templates · A4');
+    // A4 is the page size anyway, A3 overrides it for its own print job
+    expect(result.a4Style).toBeNull();
+    expect(result.a3Style).toBe('@page { size: A3 portrait; margin: 12mm; }');
+    expect(result.a3Title).toBe('Full-size templates · A3');
+
+    // Turned a quarter turn, the gable is 116 mm wide and fits one A4 sheet. A template on one
+    // sheet is only as wide as it is, so narrow ones sit side by side.
+    const gable = result.a4.filter((tile) => tile.head.includes('Gable'));
+    expect(gable).toEqual([{ head: 'Pos. 2 · Gable', controlLine: 0, size: ['116mm', '216mm', '-8 0 116 216'], lines: gable[0].lines }]);
+    expect(result.a4.filter((tile) => tile.head.includes('Apron')).map((tile) => [tile.head, tile.size]))
+        .toEqual([['Pos. 4 · Apron', ['76mm', '256mm', '-8 0 76 256']]]);
+    // One control line for the whole job, at the end, none per sheet
+    expect(result.a4ControlLines).toBe(1);
+    expect(gable[0].lines).toBeGreaterThan(0);
+    // The arch needs two A4 sheets either way, but one A3 sheet turned
+    expect(result.a4.filter((tile) => tile.head.includes('Arch')).map((tile) => tile.head))
+        .toEqual(['Pos. 3 · Arch · sheet 1 of 2', 'Pos. 3 · Arch · sheet 2 of 2']);
+    const arch = result.a3.filter((tile) => tile.head.includes('Arch'));
+    expect(arch.map((tile) => [tile.head, tile.size])).toEqual([['Pos. 3 · Arch', ['116mm', '316mm', '-8 0 116 316']]]);
+    // The crest still needs several sheets on A3, but fewer than on A4, and no sheet limit applies
+    const crestA3 = result.a3.filter((tile) => tile.head.includes('Crest'));
+    expect(crestA3).toHaveLength(14);
+    expect(crestA3[0].size).toEqual(['273mm', '316mm', '-8 0 273 316']);
+    expect(result.a4.filter((tile) => tile.head.includes('Crest')).length).toBeGreaterThan(14);
+});
+
 test('workshop sheet draws rows with the same outline once and asks to print their template per part', async ({ page }) => {
     await gotoApp(page);
 
