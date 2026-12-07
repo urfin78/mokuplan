@@ -50,9 +50,7 @@ File → Colors holds the paints, glazes and oils of the project. Start from a R
 
 ### Start from a template
 
-The `+ Add` menu has metric stock parts such as battens, planks and dowel pins, and you can save your own. Assembly templates build a whole construction from a few parameters, like this Japanese lantern. Its parts hold together without glue: the floor sits with its corners in housings in the posts, the side panels run in grooves along the posts, and a tenon on every post head sits in a blind hole in the roof.
-
-![Japanese lantern created from an assembly template](docs/screenshots/assembly-template.png)
+The `+ Add` menu has one entry per basic shape. Size a piece the way you use it, such as a batten or a dowel pin marked as bought, and save it with **Save as Template** in the side panel: it then appears in the menu under My Templates. Templates stay in your browser and can be exported and imported as a file. A model never depends on them, since it keeps the shape and size of every piece itself.
 
 ### Plan your material and costs
 
@@ -69,6 +67,10 @@ The `+ Add` menu has metric stock parts such as battens, planks and dowel pins, 
 
 To explore a finished model, download [`examples/stool.woodmodel.json`](examples/stool.woodmodel.json) and open it with **Load** in the **File** menu. It is a four-legged stool with tapered legs, aprons and dowels, with an oiled seat and painted legs and aprons. The seat has chamfered corners, the front and back aprons an arch sawn out underneath, and the seat and aprons have the holes for the dowels, so its workshop sheet shows angled cuts, a template and a drilling plan. Turn on X-Ray to see the dowels inside.
 
+[`examples/japanese-lantern.woodmodel.json`](examples/japanese-lantern.woodmodel.json) is a Japanese lantern whose parts hold together without glue: the floor sits with its corners in housings in the posts, the side panels run in grooves along the posts, and a tenon on every post head sits in a blind hole in the roof.
+
+![Japanese lantern example](docs/screenshots/lantern.png)
+
 To have an AI write a model from a description, give it [`docs/model-authoring.md`](docs/model-authoring.md) together with `woodmodel.schema.json` and [`examples/dowel-bench.woodmodel.json`](examples/dowel-bench.woodmodel.json). The guide explains the coordinates, how each shape is built, how joints are cut, and ends with a prompt template.
 
 ## All features
@@ -76,7 +78,7 @@ To have an AI write a model from a description, give it [`docs/model-authoring.m
 <details>
 <summary><strong>Shapes and editing</strong></summary>
 
-- 8 shape types: Board, Frustum Board (trapezoidal), Pyramid Frustum (4-sided), Frame (outer frame with grid bars, for window frames, shoji or lattice), Dowel, Wedge, L-Bracket and Tapered Leg
+- Shapes in the `+ Add` menu: Board (with miters at either end), Round Rod, Truncated Cone, Wedge, Frame (outer frame with grid bars, for window frames, shoji or lattice) and Pyramid Frustum (4-sided). Files can also hold Frustum Boards and L-Brackets, which the menu no longer offers.
 - Edit dimensions, position, rotation and label in the side panel
 - Optional miter angles on each board end face, for picture frames or rafter tops
 - Snap mode with face contact, edge alignment and dowel axis snapping; falls back to a 10 mm grid
@@ -101,9 +103,7 @@ To have an AI write a model from a description, give it [`docs/model-authoring.m
 <details>
 <summary><strong>Templates</strong></summary>
 
-- Built-in metric woodworking parts
 - Custom templates stored in your browser, with JSON export and import
-- Assembly templates that create a pre-grouped construction from a few parameters, with the joints already cut
 
 </details>
 

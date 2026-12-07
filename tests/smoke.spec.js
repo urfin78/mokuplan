@@ -3,6 +3,8 @@
 // Each test loads a fresh page so global state stays isolated.
 // Shared fixtures: serve Three.js from a per-worker cache instead of the CDN
 const { test, expect } = require('./fixtures');
+const fs = require('fs');
+const path = require('path');
 
 const TEST_URL = '/index.html?__test=1';
 
@@ -656,6 +658,12 @@ test('workshop sheet has a drilling plan with chains of dimensions and depths', 
 test('tall add menu stays inside the window and scrolls to its last item', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 500 });
     await gotoApp(page);
+    // A long list of custom templates makes the menu taller than the window
+    await page.evaluate(() => {
+        const templates = [];
+        for (let i = 1; i <= 20; i++) templates.push({ name: 'Board ' + i, type: 'Board', w: 100 * i, h: 20, d: 50 });
+        localStorage.setItem('woodmodeler_templates', JSON.stringify(templates));
+    });
     await page.locator('#add-dropdown > button').click();
 
     const menuFits = () => page.locator('#add-dropdown .add-menu').evaluate((menu) => ({
@@ -1278,9 +1286,11 @@ test('workshop sheet adds a cut top view for parts under a top', async ({ page }
     expect(result).toEqual(['Top view cut at 200 mm height: everything above taken away, cut faces dark (mm)']);
 });
 
-test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cuts survive save/reload', async ({ page }) => {
+test('Japanese lantern example is joined without glue: joints fit, nothing overlaps, cuts survive save/reload', async ({ page }) => {
     await gotoApp(page);
-    const result = await page.evaluate(() => {
+    const model = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'examples', 'japanese-lantern.woodmodel.json'), 'utf8'));
+    const lanternJson = JSON.stringify({ pieces: model.pieces, groups: model.groups || [], rulers: model.rulers || [] });
+    const result = await page.evaluate((lanternJson) => {
         const app = window.__app;
         const THREE = app.THREE;
         // Signed volume of a closed mesh (divergence theorem)
@@ -1311,8 +1321,7 @@ test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cut
             return blank;
         }
 
-        const asm = app.builtInAssemblies.find((a) => a.key === 'lantern');
-        app.addAssembly(asm, {});
+        app.restoreScene(lanternJson);
         app.scene.updateMatrixWorld(true);
         const W = 240, H = 360, S = 30;
         const groove = S * 0.2, panelD = S * 0.3, floorT = S / 2, tenon = S / 2, tenonH = S / 3;
@@ -1352,7 +1361,7 @@ test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cut
             reloadNotches: app.getPieces().reduce((sum, m) => sum + m.userData.notches, 0),
             reloadDiff
         };
-    });
+    }, lanternJson);
 
     // 1 floor housing + 2 grooves + 4 shoulder cuts per post; 4 blind holes in the roof
     expect(result.notches).toEqual([7, 7, 7, 7, 4, 0]);

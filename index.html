@@ -163,21 +163,24 @@
     }
     .add-dropdown.open .add-menu { display: block; }
     .add-menu-item {
-        display: flex; justify-content: space-between; padding: 7px 12px;
+        display: flex; align-items: center; gap: 12px; padding: 7px 12px;
         cursor: pointer; font-size: 12px; color: var(--text);
     }
     .add-menu-item:hover { background: var(--surface-2); }
-    .add-menu-item .tpl-dims { color: var(--text-faint); font-size: 10px; }
+    /* The name takes the free space, so the dimensions and the delete button sit at the right */
+    .add-menu-item > span:first-child { flex: 1; }
+    .add-menu-item .tpl-dims { color: var(--text-faint); font-size: 10px; white-space: nowrap; }
     .add-menu-sep { height: 1px; background: var(--border); margin: 5px 10px; }
     .add-menu-label {
         padding: 6px 12px 3px; font-size: 10px; color: var(--text-faint);
         text-transform: uppercase; letter-spacing: .05em; font-weight: 600;
     }
-    .tpl-delete {
+    /* The add menu sits in #toolbar: the id keeps "#toolbar button" from padding the × */
+    #toolbar .tpl-delete {
         background: none; border: none; color: var(--text-faint);
-        cursor: pointer; font-size: 14px; padding: 0 4px;
+        cursor: pointer; font-size: 14px; padding: 0 4px; margin: 0; line-height: 1;
     }
-    .tpl-delete:hover { color: var(--danger); }
+    #toolbar .tpl-delete:hover { color: var(--danger); background: none; }
     #btn-save-template {
         display: none; width: 100%; background: var(--surface); color: var(--text);
         border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -1341,19 +1344,9 @@ window.addEventListener('load', function() {
             'load.replace': 'Replace current model?',
             'load.failed': 'Failed to load file: {msg}',
             'template.name': 'Template name:',
-            'template.default': 'Default {type}',
             'template.builtIn': 'Built-in',
-            'template.custom': 'Custom',
-            'tpl.batten': 'Batten 40x20',
-            'tpl.plank': 'Plank 100x20',
-            'tpl.beam': 'Beam 60x40',
-            'tpl.shelfBoard': 'Shelf Board 300x18',
-            'tpl.dowel6': '6mm Dowel Pin',
-            'tpl.dowel8': '8mm Dowel Pin',
-            'tpl.dowelRod10': '10mm Dowel Rod',
-            'tpl.cornerBrace': 'Corner Brace',
-            'tpl.tableLeg': 'Table Leg 720mm',
-            'tpl.doorWedge': 'Door Wedge',
+            'template.custom': 'My Templates',
+            'add.section.shapes': 'Basic Shapes',
             'duplicate.suffix': 'Copy',
             'clearAll.confirm': 'Clear all pieces?',
             'csv.part': 'Part',
@@ -1365,10 +1358,10 @@ window.addEventListener('load', function() {
             'csv.cost': 'Cost',
             'csv.total': 'Total',
             'type.Board': 'Board',
-            'type.Dowel': 'Dowel',
+            'type.Dowel': 'Round Rod',
             'type.Wedge': 'Wedge',
             'type.L-Bracket': 'L-Bracket',
-            'type.Tapered Leg': 'Tapered Leg',
+            'type.Tapered Leg': 'Truncated Cone',
             'type.Tapered': 'Tapered',
             'type.Frustum Board': 'Frustum Board',
             'type.Pyramid Frustum': 'Pyramid Frustum',
@@ -1386,20 +1379,9 @@ window.addEventListener('load', function() {
             'panel.dim.gridX': 'Cols',
             'panel.dim.gridY': 'Rows',
             'type.Frame': 'Frame',
-            'tpl.windowFrame': 'Window 600×400 3×2',
-            'tpl.shoji': 'Shoji 900×1800 3×6',
             'asm.section': 'Assemblies',
             'asm.cancel': 'Cancel',
             'asm.confirm': 'Insert',
-            'asm.lantern': 'Japanese Lantern',
-            'asm.lantern.width': 'Width (mm)',
-            'asm.lantern.height': 'Height (mm)',
-            'asm.lantern.postSize': 'Post size (mm)',
-            'asm.lantern.roofHeight': 'Roof height (mm)',
-            'asm.lantern.overhang': 'Roof overhang (mm)',
-            'tpl.frustumBoard': 'Trapezoid Side 200/300×600',
-            'tpl.pyramidRoof': 'Pyramid Roof 100/40',
-            'tpl.pyramid': 'Pyramid 100→0',
             'lang.label': 'Language'
         },
         de: {
@@ -1744,19 +1726,9 @@ window.addEventListener('load', function() {
             'load.replace': 'Aktuelles Modell ersetzen?',
             'load.failed': 'Datei konnte nicht geladen werden: {msg}',
             'template.name': 'Vorlagenname:',
-            'template.default': 'Standard-{type}',
             'template.builtIn': 'Integriert',
-            'template.custom': 'Eigene',
-            'tpl.batten': 'Latte 40x20',
-            'tpl.plank': 'Planke 100x20',
-            'tpl.beam': 'Balken 60x40',
-            'tpl.shelfBoard': 'Regalbrett 300x18',
-            'tpl.dowel6': '6mm Dübel',
-            'tpl.dowel8': '8mm Dübel',
-            'tpl.dowelRod10': '10mm Dübelstab',
-            'tpl.cornerBrace': 'Eckwinkel',
-            'tpl.tableLeg': 'Tischbein 720mm',
-            'tpl.doorWedge': 'Türkeil',
+            'template.custom': 'Eigene Vorlagen',
+            'add.section.shapes': 'Grundformen',
             'duplicate.suffix': 'Kopie',
             'clearAll.confirm': 'Alle Teile löschen?',
             'csv.part': 'Teil',
@@ -1768,10 +1740,10 @@ window.addEventListener('load', function() {
             'csv.cost': 'Kosten',
             'csv.total': 'Gesamt',
             'type.Board': 'Brett',
-            'type.Dowel': 'Dübel',
+            'type.Dowel': 'Rundstab',
             'type.Wedge': 'Keil',
             'type.L-Bracket': 'L-Winkel',
-            'type.Tapered Leg': 'Konusbein',
+            'type.Tapered Leg': 'Kegelstumpf',
             'type.Tapered': 'Konus',
             'type.Frustum Board': 'Trapez-Brett',
             'type.Pyramid Frustum': 'Pyramidenstumpf',
@@ -1789,20 +1761,9 @@ window.addEventListener('load', function() {
             'panel.dim.gridX': 'Spalten',
             'panel.dim.gridY': 'Zeilen',
             'type.Frame': 'Rahmen',
-            'tpl.windowFrame': 'Fenster 600×400 3×2',
-            'tpl.shoji': 'Shoji 900×1800 3×6',
             'asm.section': 'Baugruppen',
             'asm.cancel': 'Abbrechen',
             'asm.confirm': 'Einfügen',
-            'asm.lantern': 'Japanische Laterne',
-            'asm.lantern.width': 'Breite (mm)',
-            'asm.lantern.height': 'Höhe (mm)',
-            'asm.lantern.postSize': 'Pfostengröße (mm)',
-            'asm.lantern.roofHeight': 'Dachhöhe (mm)',
-            'asm.lantern.overhang': 'Dachüberstand (mm)',
-            'tpl.frustumBoard': 'Trapez-Seite 200/300×600',
-            'tpl.pyramidRoof': 'Pyramidendach 100/40',
-            'tpl.pyramid': 'Pyramide 100→0',
             'lang.label': 'Sprache'
         }
     };
@@ -5110,24 +5071,6 @@ window.addEventListener('load', function() {
     // Template Library
     // ============================================================
 
-    var builtInTemplates = [
-        { nameKey: 'tpl.batten',     type: 'Board',       w: 40,  h: 20, d: 2000, price: 2.00 },
-        { nameKey: 'tpl.plank',      type: 'Board',       w: 100, h: 20, d: 2000, price: 4.00 },
-        { nameKey: 'tpl.beam',       type: 'Board',       w: 60,  h: 40, d: 2000, price: 5.50 },
-        { nameKey: 'tpl.shelfBoard', type: 'Board',       w: 300, h: 18, d: 600,  price: 8.00 },
-        { nameKey: 'tpl.dowel6',     type: 'Dowel',       r: 3, h: 30,   price: 0.20, bought: true },
-        { nameKey: 'tpl.dowel8',     type: 'Dowel',       r: 4, h: 35,   price: 0.25, bought: true },
-        { nameKey: 'tpl.dowelRod10', type: 'Dowel',       r: 5, h: 300,  price: 1.50 },
-        { nameKey: 'tpl.cornerBrace',type: 'L-Bracket',   w: 50, h: 50, d: 20,   price: 2.00 },
-        { nameKey: 'tpl.tableLeg',   type: 'Tapered Leg', rTop: 20, rBottom: 30, h: 720, price: 12.00, bought: true },
-        { nameKey: 'tpl.doorWedge',  type: 'Wedge',       w: 80, h: 30, d: 40,   price: 1.00 },
-        { nameKey: 'tpl.frustumBoard', type: 'Frustum Board', wTop: 200, wBottom: 300, h: 600, d: 18, price: 9.00 },
-        { nameKey: 'tpl.pyramidRoof', type: 'Pyramid Frustum', wTop: 40, dTop: 40, wBottom: 100, dBottom: 100, h: 60, price: 5.00 },
-        { nameKey: 'tpl.pyramid',     type: 'Pyramid Frustum', wTop: 0,  dTop: 0,  wBottom: 100, dBottom: 100, h: 80, price: 4.00 },
-        { nameKey: 'tpl.windowFrame', type: 'Frame', wOuter: 600,  hOuter: 400,  dOuter: 30, frameThickness: 30, barThickness: 12, gridX: 3, gridY: 2, price: 18.00 },
-        { nameKey: 'tpl.shoji',       type: 'Frame', wOuter: 900,  hOuter: 1800, dOuter: 30, frameThickness: 35, barThickness: 10, gridX: 3, gridY: 6, price: 45.00 }
-    ];
-
     // Build a fresh mesh from a piece spec ({type, dims}). Mirrors restoreScene's makeMeshFromSpec
     // but is reusable from assemblies, which need to spawn many pieces in one operation.
     function pieceFromSpec(spec) {
@@ -5148,124 +5091,9 @@ window.addEventListener('load', function() {
     //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, label?, cuts? }.
     // `cuts` lists tool specs in the piece's own frame ({ type, dims, px, py, pz, rx?, ry?, rz? });
     // addAssembly() subtracts them and records them as target-local csgOps, like Cut Joint does.
-    var builtInAssemblies = [
-        {
-            key: 'lantern',
-            nameKey: 'asm.lantern',
-            params: [
-                { name: 'width',       labelKey: 'asm.lantern.width',     default: 240, min: 80,  max: 1000 },
-                { name: 'height',      labelKey: 'asm.lantern.height',    default: 360, min: 100, max: 2000 },
-                { name: 'postSize',    labelKey: 'asm.lantern.postSize',  default: 30,  min: 10,  max: 80 },
-                { name: 'roofHeight',  labelKey: 'asm.lantern.roofHeight',default: 120, min: 20,  max: 500 },
-                { name: 'roofOverhang',labelKey: 'asm.lantern.overhang',  default: 40,  min: 0,   max: 200 }
-            ],
-            // The parts hold together without glue. Assembly order: floor first, posts pushed onto
-            // its corners diagonally, panels dropped into the post grooves from above, roof last.
-            build: function(p) {
-                var W = p.width, H = p.height, S = p.postSize, RH = p.roofHeight, RO = p.roofOverhang;
-                // Post centerline, measured from the middle
-                var inset = W / 2 - S / 2;
-                // Tools reach this far past the surface they open, so no tool face lies on a part face
-                var E = 0.5;
-                // Floor: its corners sit in closed housings in the posts' inner quarters
-                var floorT = S * 0.5;
-                var floorY = S * 0.25;
-                // Panels: their outer stiles run in grooves along the posts' inner faces. The grooves
-                // stay shallower than the tenon shoulder (S/4), so they can run out at the top and
-                // the panels can be dropped in from above.
-                var panelD = Math.max(6, S * 0.3);
-                var groove = S * 0.2;
-                var panelY = S;
-                // Roof: a centered tenon on every post head sits in a blind hole in the roof
-                var tenon = S * 0.5;
-                var tenonH = S / 3;
-                var shoulderY = H - tenonH;
-                var specs = [];
-                // Post cuts in the frame of the post at the +X/+Z corner, whose inner faces look
-                // to -X and -Z. The other posts are the same part turned into their corner, so
-                // all four stay identical and share one row on the workshop sheet.
-                // Housing for the floor corner, in the quarter of the post that faces the middle
-                var postCuts = [{
-                    type: 'Board', w: S/2 + E, h: floorT, d: S/2 + E,
-                    px: -(S/4 + E/2), py: floorY + floorT/2 - H/2, pz: -(S/4 + E/2)
-                }];
-                // Grooves on both inner faces, from the bottom of the panels out through the top
-                var grooveH = H - panelY + E;
-                var grooveY = panelY + grooveH/2 - H/2;
-                var grooveOff = S/2 - groove/2 + E/2;
-                postCuts.push({ type: 'Board', w: groove + E, h: grooveH, d: panelD, px: -grooveOff, py: grooveY, pz: 0 });
-                postCuts.push({ type: 'Board', w: panelD, h: grooveH, d: groove + E, px: 0, py: grooveY, pz: -grooveOff });
-                // Tenon: cut the shoulder away on all four sides of the post head
-                var band = (S - tenon) / 2;
-                var bandOff = tenon/2 + (band + E)/2;
-                var bandY = H/2 - tenonH/2 + E/2;
-                [-1, 1].forEach(function(s) {
-                    postCuts.push({ type: 'Board', w: S + 2*E, h: tenonH + E, d: band + E, px: 0, py: bandY, pz: s * bandOff });
-                    postCuts.push({ type: 'Board', w: band + E, h: tenonH + E, d: S + 2*E, px: s * bandOff, py: bandY, pz: 0 });
-                });
-                // 4 corner posts: Boards with w = d = S standing upright (h = H), each turned so
-                // its inner faces look to the middle
-                var corners = [
-                    { sx: -1, sz: -1, ry: Math.PI },
-                    { sx:  1, sz: -1, ry: Math.PI/2 },
-                    { sx:  1, sz:  1, ry: 0 },
-                    { sx: -1, sz:  1, ry: -Math.PI/2 }
-                ];
-                corners.forEach(function(c, i) {
-                    specs.push({
-                        type: 'Board', w: S, h: H, d: S,
-                        px: c.sx*inset, py: H/2, pz: c.sz*inset, ry: c.ry,
-                        label: 'Post ' + (i+1),
-                        cuts: postCuts
-                    });
-                });
-                // 4 side panels (Frame primitives), one per face, reaching into the grooves
-                var panelW = W - 2*S + 2*groove;
-                var panelH = H - 2*S;
-                var fr = Math.max(8, S * 0.6);
-                var bar = Math.max(4, S * 0.35);
-                var faces = [
-                    { rot: 0,            px: 0,           pz:  inset },
-                    { rot: Math.PI,      px: 0,           pz: -inset },
-                    { rot:  Math.PI/2,   px: -inset,      pz: 0 },
-                    { rot: -Math.PI/2,   px:  inset,      pz: 0 }
-                ];
-                faces.forEach(function(f, i) {
-                    specs.push({
-                        type: 'Frame',
-                        wOuter: panelW, hOuter: panelH, dOuter: panelD,
-                        frameThickness: fr, barThickness: bar, gridX: 3, gridY: 4,
-                        px: f.px, py: panelY + panelH/2, pz: f.pz, ry: f.rot,
-                        label: 'Side ' + (i+1)
-                    });
-                });
-                // Floor: reaches to the post centerlines, so each corner fills one housing
-                specs.push({
-                    type: 'Board', w: W - S, h: floorT, d: W - S,
-                    px: 0, py: floorY + floorT/2, pz: 0,
-                    label: 'Floor'
-                });
-                // Roof: a pyramid frustum resting on the post shoulders, with overhang and a blind
-                // hole over every tenon
-                var roofCuts = corners.map(function(c) {
-                    return {
-                        type: 'Board', w: tenon, h: tenonH + E, d: tenon,
-                        px: c.sx*inset, py: -RH/2 + (tenonH - E)/2, pz: c.sz*inset
-                    };
-                });
-                specs.push({
-                    type: 'Pyramid Frustum',
-                    wTop: S * 1.5, dTop: S * 1.5,
-                    wBottom: W + 2*RO, dBottom: W + 2*RO,
-                    h: RH,
-                    px: 0, py: shoulderY + RH/2, pz: 0,
-                    label: 'Roof',
-                    cuts: roofCuts
-                });
-                return specs;
-            }
-        }
-    ];
+    // Only building blocks belong here, not finished objects: those go to examples/. The add menu
+    // shows the section only when this list has entries.
+    var builtInAssemblies = [];
 
     // Subtract a tool given in the target's own frame and record it as a target-local csgOp,
     // so Save → Reload replays it. The tool mesh is transient.
@@ -11186,7 +11014,12 @@ window.addEventListener('load', function() {
     // Toolbar Button Handlers
     // ============================================================
 
+    // Every shape type the file format knows: model files name them, and loading rebuilds each
+    // piece from its type and dimensions, so a type stays here as long as files may contain it.
     var ADD_TYPES = ['Board', 'Frustum Board', 'Pyramid Frustum', 'Frame', 'Dowel', 'Wedge', 'L-Bracket', 'Tapered Leg'];
+    // The shapes the add menu offers. Frustum Board (a board with miters at both ends gives the
+    // same shape) and L-Bracket (wood is not built as one solid L) are left out of it.
+    var MENU_TYPES = ['Board', 'Dowel', 'Tapered Leg', 'Wedge', 'Frame', 'Pyramid Frustum'];
 
     function closeAllDropdowns() {
         var drops = document.querySelectorAll('.add-dropdown.open, .menu-dropdown.open');
@@ -11253,10 +11086,10 @@ window.addEventListener('load', function() {
         var menu = document.querySelector('#add-dropdown .add-menu');
         if (!menu) return;
         menu.innerHTML = '';
-        var customAll = loadCustomTemplates();
-
-        ADD_TYPES.forEach(function(type, ti) {
-            if (ti > 0) {
+        // Sections: basic shapes, assemblies, the user's own templates. Empty sections are left out.
+        function addSection(label, items) {
+            if (!items.length) return;
+            if (menu.childNodes.length) {
                 var sep = document.createElement('div');
                 sep.className = 'add-menu-sep';
                 menu.appendChild(sep);
@@ -11265,56 +11098,30 @@ window.addEventListener('load', function() {
             section.className = 'add-mega-section';
             var lbl = document.createElement('div');
             lbl.className = 'add-mega-section-label';
-            lbl.textContent = typeName(type);
+            lbl.textContent = label;
             section.appendChild(lbl);
-
-            section.appendChild(makeAddMenuItem(
-                t('template.default', { type: typeName(type) }),
+            items.forEach(function(item) { section.appendChild(item); });
+            menu.appendChild(section);
+        }
+        addSection(t('add.section.shapes'), MENU_TYPES.map(function(type) {
+            return makeAddMenuItem(
+                typeName(type),
                 templateDimsText(getDefaultDims(type)),
                 function() { addPiece(makeDefaultForType(type)); }
-            ));
-
-            builtInTemplates.filter(function(tpl) { return tpl.type === type; }).forEach(function(tpl) {
-                section.appendChild(makeAddMenuItem(
-                    (tpl.nameKey ? t(tpl.nameKey) : tpl.name),
-                    templateDimsText(tpl),
-                    function() { addFromTemplate(tpl); }
-                ));
-            });
-
-            customAll.forEach(function(tpl, idx) {
-                if (tpl.type !== type) return;
-                section.appendChild(makeAddMenuItem(
-                    tpl.name,
-                    templateDimsText(tpl),
-                    function() { addFromTemplate(tpl); },
-                    function() { deleteCustomTemplate(idx); buildAddMegaMenu(); }
-                ));
-            });
-
-            menu.appendChild(section);
-        });
-
-        // Assembly section: parameterised compositions that spawn a Group of pieces.
-        if (builtInAssemblies.length) {
-            var sep2 = document.createElement('div');
-            sep2.className = 'add-menu-sep';
-            menu.appendChild(sep2);
-            var asmSection = document.createElement('div');
-            asmSection.className = 'add-mega-section';
-            var asmLbl = document.createElement('div');
-            asmLbl.className = 'add-mega-section-label';
-            asmLbl.textContent = t('asm.section');
-            asmSection.appendChild(asmLbl);
-            builtInAssemblies.forEach(function(asm) {
-                asmSection.appendChild(makeAddMenuItem(
-                    t(asm.nameKey),
-                    '',
-                    function() { openAssemblyParamsModal(asm); }
-                ));
-            });
-            menu.appendChild(asmSection);
-        }
+            );
+        }));
+        // Assemblies: parameterised compositions that spawn a Group of pieces
+        addSection(t('asm.section'), builtInAssemblies.map(function(asm) {
+            return makeAddMenuItem(t(asm.nameKey), '', function() { openAssemblyParamsModal(asm); });
+        }));
+        addSection(t('template.custom'), loadCustomTemplates().map(function(tpl, idx) {
+            return makeAddMenuItem(
+                tpl.name,
+                templateDimsText(tpl),
+                function() { addFromTemplate(tpl); },
+                function() { deleteCustomTemplate(idx); buildAddMegaMenu(); }
+            );
+        }));
     }
 
     function positionMenu(dd, menu) {

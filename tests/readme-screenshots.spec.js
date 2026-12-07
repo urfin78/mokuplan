@@ -35,7 +35,12 @@ async function gotoApp(page, size) {
 
 // The ruler label covers most of the model at this zoom level, so the stool is shown without it
 async function loadStool(page) {
-    const file = path.join(REPO_ROOT, 'examples', 'stool.woodmodel.json');
+    await loadExample(page, 'stool.woodmodel.json');
+}
+
+// Load a file from examples/ without its rulers
+async function loadExample(page, name) {
+    const file = path.join(REPO_ROOT, 'examples', name);
     const model = JSON.parse(fs.readFileSync(file, 'utf8'));
     // Colors first, like loading the file: the pieces look up their finishes when they are built
     await page.evaluate(({ finishes, json }) => {
@@ -90,15 +95,13 @@ test('screenshot: X-Ray', async ({ page }) => {
     await page.locator(CANVAS).screenshot({ path: outPath('xray.png') });
 });
 
-test('screenshot: assembly template', async ({ page }) => {
+test('screenshot: lantern example', async ({ page }) => {
     await gotoApp(page, CANVAS_ONLY_SIZE);
-    await page.locator('#add-dropdown > button').click();
-    await page.locator('.add-mega-section').getByText('Japanese Lantern', { exact: true }).click();
-    await page.locator('#asm-modal button').last().click();
+    await loadExample(page, 'japanese-lantern.woodmodel.json');
     await setView(page, { x: 520, y: 480, z: 640 }, { x: 0, y: 240, z: 0 });
     await deselect(page);
     await settle(page);
-    await page.locator(CANVAS).screenshot({ path: outPath('assembly-template.png') });
+    await page.locator(CANVAS).screenshot({ path: outPath('lantern.png') });
 });
 
 test('screenshot: cross-lap joint', async ({ page }) => {
