@@ -1377,3 +1377,96 @@ test('Japanese lantern example is joined without glue: joints fit, nothing overl
     expect(result.reloadNotches).toBe(4 * 7 + 4);
     expect(result.reloadDiff).toBeLessThan(0.01);
 });
+
+// A made-up assembly, hung into the list through the test hook: the list ships empty for now
+async function addTestAssembly(page) {
+    await page.evaluate(() => {
+        window.__app.builtInAssemblies.push({
+            key: 'test',
+            nameKey: 'asm.section',
+            params: [
+                { name: 'width', labelKey: 'type.Board', default: 300, min: 50, max: 1000 },
+                { name: 'joint', labelKey: 'type.Dowel', default: 'a', options: [
+                    { value: 'a', labelKey: 'type.Wedge' },
+                    { value: 'b', labelKey: 'type.Frame' }
+                ] }
+            ],
+            validate: (p) => (p.width < 100 ? 'too narrow' : null),
+            dims: (p) => p.width + ' mm',
+            build: (p) => [
+                { type: 'Board', w: p.width, h: 20, d: 40, px: 0, py: 10, pz: 0, labelKey: 'type.Board' },
+                { type: 'Board', w: p.width, h: 20, d: 40, px: 0, py: 10, pz: 100, label: p.joint }
+            ]
+        });
+    });
+}
+
+test('assemblies clamp and check their parameters and name their parts in the current language', async ({ page }) => {
+    await gotoApp(page);
+    await addTestAssembly(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        const asm = app.builtInAssemblies[app.builtInAssemblies.length - 1];
+        app.setLanguage('de');
+        // Within the range but rejected by validate(): nothing is inserted
+        const rejected = app.addAssembly(asm, { width: 80 });
+        const countAfterRejected = app.getPieces().length;
+        // Out of range and an unknown choice: clamped to the maximum, the default choice
+        const inserted = app.addAssembly(asm, { width: 5000, joint: 'zz' });
+        return {
+            rejected,
+            countAfterRejected,
+            inserted,
+            parts: app.getPieces().map((m) => ({ label: m.userData.label, w: m.userData.w }))
+        };
+    });
+    expect(result.rejected).toBe(false);
+    expect(result.countAfterRejected).toBe(0);
+    expect(result.inserted).toBe(true);
+    expect(result.parts).toEqual([{ label: 'Brett', w: 1000 }, { label: 'a', w: 1000 }]);
+});
+
+test('assembly dialog shows what is wrong, inserts on Enter and closes on Escape', async ({ page }) => {
+    await gotoApp(page);
+    await page.evaluate(() => window.__app.setLanguage('en'));
+    await addTestAssembly(page);
+    const count = () => page.evaluate(() => window.__app.getPieces().length);
+
+    await page.locator('#add-dropdown > button').click();
+    const item = page.locator('#add-dropdown .add-menu-item').filter({ hasText: 'Assemblies' });
+    await expect(item).toContainText('300 mm');
+    await item.click();
+
+    const modal = page.locator('#asm-modal');
+    await expect(modal).toHaveClass(/open/);
+    await expect(page.locator('#asm-param-width')).toHaveValue('300');
+    await expect(page.locator('#asm-param-joint option')).toHaveText(['Wedge', 'Frame']);
+    const error = page.locator('#asm-error');
+    const confirm = page.locator('#asm-confirm');
+    await expect(error).toBeHidden();
+
+    await page.locator('#asm-param-width').fill('20');
+    await expect(error).toHaveText('Board: between 50 and 1000 mm');
+    await expect(confirm).toBeDisabled();
+    await page.locator('#asm-param-width').fill('90');
+    await expect(error).toHaveText('too narrow');
+    // Enter does nothing while the input is wrong
+    await page.locator('#asm-param-width').press('Enter');
+    await expect(modal).toHaveClass(/open/);
+
+    await page.locator('#asm-param-width').fill('400');
+    await expect(error).toBeHidden();
+    await expect(confirm).toBeEnabled();
+    await page.locator('#asm-param-joint').selectOption('b');
+    await page.locator('#asm-param-width').press('Enter');
+    await expect(modal).not.toHaveClass(/open/);
+    const parts = await page.evaluate(() => window.__app.getPieces().map((m) => ({ label: m.userData.label, w: m.userData.w })));
+    expect(parts).toEqual([{ label: 'Board', w: 400 }, { label: 'b', w: 400 }]);
+
+    await page.locator('#add-dropdown > button').click();
+    await item.click();
+    await expect(modal).toHaveClass(/open/);
+    await page.locator('#asm-param-width').press('Escape');
+    await expect(modal).not.toHaveClass(/open/);
+    expect(await count()).toBe(2);
+});

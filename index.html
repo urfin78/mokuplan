@@ -243,6 +243,7 @@
         font-size: 12px; color: var(--text-muted); min-height: 20px;
     }
     #split-preview.err { color: var(--danger); }
+    .modal-error { margin-top: 12px; font-size: 12px; color: var(--danger); }
     .modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .modal-buttons button {
         background: var(--surface); color: var(--text);
@@ -930,6 +931,18 @@
     </div>
 </div>
 
+<div id="asm-modal" class="modal-overlay">
+    <div class="modal-box">
+        <h3 id="asm-title"></h3>
+        <div id="asm-fields"></div>
+        <div id="asm-error" class="modal-error" style="display:none"></div>
+        <div class="modal-buttons">
+            <button id="asm-cancel" data-i18n="asm.cancel">Cancel</button>
+            <button id="asm-confirm" class="primary" data-i18n="asm.confirm">Insert</button>
+        </div>
+    </div>
+</div>
+
 <div id="stock-modal" class="modal-overlay">
     <div class="modal-box">
         <h3 data-i18n="stock.title">Stock material</h3>
@@ -1382,6 +1395,8 @@ window.addEventListener('load', function() {
             'asm.section': 'Assemblies',
             'asm.cancel': 'Cancel',
             'asm.confirm': 'Insert',
+            'asm.error.min': '{name}: at least {min} mm',
+            'asm.error.range': '{name}: between {min} and {max} mm',
             'lang.label': 'Language'
         },
         de: {
@@ -1764,6 +1779,8 @@ window.addEventListener('load', function() {
             'asm.section': 'Baugruppen',
             'asm.cancel': 'Abbrechen',
             'asm.confirm': 'Einfügen',
+            'asm.error.min': '{name}: mindestens {min} mm',
+            'asm.error.range': '{name}: zwischen {min} und {max} mm',
             'lang.label': 'Sprache'
         }
     };
@@ -5086,9 +5103,18 @@ window.addEventListener('load', function() {
     }
 
     // Assembly templates: parameterised compositions that spawn N pieces and group them.
-    // Each entry: { key, nameKey, params: [{name, labelKey, default, min?, max?, step?}], build: (p) => [pieceSpec] }.
+    // Each entry:
+    //   { key, nameKey,
+    //     params: [ { name, labelKey, default, min, max, step? }        a number in mm
+    //             | { name, labelKey, default, options: [{ value, labelKey }] } ],   a choice
+    //     validate?: (p) => message | null,   p already within min/max; build messages with
+    //                                         assemblyMinError() so they come out translated
+    //     dims?: (p) => text,                 shown beside the entry in the add menu
+    //     build: (p) => [pieceSpec] }
     // A pieceSpec is the piece factory args plus position/rotation/label, e.g.
-    //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, label?, cuts? }.
+    //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, labelKey?, labelVars?, cuts? }.
+    // labelKey (with labelVars for t()) names the part in the current language when it is
+    // inserted; a plain label is taken as it is.
     // `cuts` lists tool specs in the piece's own frame ({ type, dims, px, py, pz, rx?, ry?, rz? });
     // addAssembly() subtracts them and records them as target-local csgOps, like Cut Joint does.
     // Only building blocks belong here, not finished objects: those go to examples/. The add menu
@@ -5128,20 +5154,63 @@ window.addEventListener('load', function() {
         }
     }
 
-    // Spawn an assembly: builds all pieces, places them, and reparents into a single Group.
-    // Params object is validated against the assembly's param schema (numbers clamped to [min,max]).
-    function addAssembly(asm, rawParams) {
-        // Clamp/validate params
+    // Parameters from raw input (strings from the dialog, or anything from a caller): numbers
+    // clamped to [min, max] with the default for what does not parse, choices kept to their
+    // options with the default for anything else.
+    function normalizeAssemblyParams(asm, rawParams) {
+        var raw = rawParams || {};
         var params = {};
         asm.params.forEach(function(pd) {
-            var v = parseFloat(rawParams[pd.name]);
+            if (pd.options) {
+                var ok = pd.options.some(function(o) { return o.value === raw[pd.name]; });
+                params[pd.name] = ok ? raw[pd.name] : pd.default;
+                return;
+            }
+            var v = parseFloat(raw[pd.name]);
             if (isNaN(v)) v = pd.default;
             if (pd.min !== undefined) v = Math.max(pd.min, v);
             if (pd.max !== undefined) v = Math.min(pd.max, v);
             params[pd.name] = v;
         });
+        return params;
+    }
+
+    function assemblyParamDef(asm, name) {
+        for (var i = 0; i < asm.params.length; i++) {
+            if (asm.params[i].name === name) return asm.params[i];
+        }
+        return null;
+    }
+
+    // "Post size must be at least 40 mm.": for validate(), naming the parameter by its label
+    function assemblyMinError(asm, name, min) {
+        var pd = assemblyParamDef(asm, name);
+        return t('asm.error.min', { name: pd ? t(pd.labelKey) : name, min: formatMm(min) });
+    }
+
+    // What is wrong with these parameters, or null. Numbers outside their range are an error
+    // here rather than clamped, so the dialog can say so instead of inserting something else.
+    function assemblyParamsError(asm, rawParams) {
+        var raw = rawParams || {};
+        for (var i = 0; i < asm.params.length; i++) {
+            var pd = asm.params[i];
+            if (pd.options) continue;
+            var v = parseFloat(raw[pd.name]);
+            if (isNaN(v) || (pd.min !== undefined && v < pd.min) || (pd.max !== undefined && v > pd.max)) {
+                return t('asm.error.range', { name: t(pd.labelKey), min: formatMm(pd.min), max: formatMm(pd.max) });
+            }
+        }
+        return asm.validate ? asm.validate(normalizeAssemblyParams(asm, raw)) : null;
+    }
+
+    // Spawn an assembly: builds all pieces, places them, and reparents into a single Group.
+    // Numbers are clamped to [min, max]; parameters that fail the assembly's validate() insert
+    // nothing. Returns whether it inserted anything.
+    function addAssembly(asm, rawParams) {
+        var params = normalizeAssemblyParams(asm, rawParams);
+        if (asm.validate && asm.validate(params)) return false;
         var specs = asm.build(params);
-        if (!specs || !specs.length) return;
+        if (!specs || !specs.length) return false;
         pushUndo();
 
         var meshes = [];
@@ -5150,7 +5219,8 @@ window.addEventListener('load', function() {
             if (!mesh) return;
             mesh.position.set(spec.px || 0, spec.py || 0, spec.pz || 0);
             mesh.rotation.set(spec.rx || 0, spec.ry || 0, spec.rz || 0);
-            if (spec.label) mesh.userData.label = spec.label;
+            if (spec.labelKey) mesh.userData.label = t(spec.labelKey, spec.labelVars);
+            else if (spec.label) mesh.userData.label = spec.label;
             if (spec.cuts && spec.cuts.length) {
                 spec.cuts.forEach(function(cut) { cutLocalTool(mesh, cut); });
                 applyPieceColors(mesh);
@@ -5185,60 +5255,86 @@ window.addEventListener('load', function() {
             selectPiece(meshes[0]);
         }
         updateGrid();
+        return true;
     }
 
-    // Modal for entering assembly parameters before spawning.
-    function openAssemblyParamsModal(asm) {
-        var existing = document.getElementById('asm-modal');
-        if (existing) existing.remove();
-        var modal = document.createElement('div');
-        modal.id = 'asm-modal';
-        modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:300; display:flex; align-items:center; justify-content:center;';
-        var box = document.createElement('div');
-        box.style.cssText = 'background:var(--surface,#fff); padding:20px; border-radius:8px; min-width:320px; box-shadow:var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.2));';
-        var title = document.createElement('h3');
-        title.textContent = t(asm.nameKey);
-        title.style.cssText = 'margin:0 0 12px;';
-        box.appendChild(title);
-        var inputs = {};
+    // The assembly the parameter dialog is open for, or null
+    var asmModalAssembly = null;
+
+    // Fill the parameter dialog for asm. values keeps what was typed, so a change of language
+    // can redraw it without losing the input.
+    function renderAssemblyModal(asm, values) {
+        document.getElementById('asm-title').textContent = t(asm.nameKey);
+        var fields = document.getElementById('asm-fields');
+        fields.textContent = '';
         asm.params.forEach(function(pd) {
-            var row = document.createElement('div');
-            row.style.cssText = 'display:flex; align-items:center; gap:8px; margin-bottom:8px;';
             var lbl = document.createElement('label');
             lbl.textContent = t(pd.labelKey);
-            lbl.style.cssText = 'flex:1; font-size:13px;';
-            var inp = document.createElement('input');
-            inp.type = 'number';
-            inp.value = pd.default;
-            if (pd.min !== undefined) inp.min = pd.min;
-            if (pd.max !== undefined) inp.max = pd.max;
-            inp.step = pd.step || 1;
-            inp.style.cssText = 'width:100px; padding:4px 6px;';
-            inputs[pd.name] = inp;
-            row.appendChild(lbl);
-            row.appendChild(inp);
-            box.appendChild(row);
+            var input;
+            if (pd.options) {
+                input = document.createElement('select');
+                pd.options.forEach(function(o) {
+                    var opt = document.createElement('option');
+                    opt.value = o.value;
+                    opt.textContent = t(o.labelKey);
+                    input.appendChild(opt);
+                });
+            } else {
+                input = document.createElement('input');
+                input.type = 'number';
+                if (pd.min !== undefined) input.min = pd.min;
+                if (pd.max !== undefined) input.max = pd.max;
+                input.step = pd.step || 1;
+            }
+            input.id = 'asm-param-' + pd.name;
+            input.dataset.param = pd.name;
+            input.value = values && values[pd.name] !== undefined ? values[pd.name] : pd.default;
+            lbl.htmlFor = input.id;
+            input.addEventListener('input', updateAssemblyModalError);
+            input.addEventListener('change', updateAssemblyModalError);
+            fields.appendChild(lbl);
+            fields.appendChild(input);
         });
-        var actions = document.createElement('div');
-        actions.style.cssText = 'display:flex; justify-content:flex-end; gap:8px; margin-top:12px;';
-        var cancel = document.createElement('button');
-        cancel.textContent = t('asm.cancel');
-        cancel.addEventListener('click', function() { modal.remove(); });
-        var ok = document.createElement('button');
-        ok.textContent = t('asm.confirm');
-        ok.style.cssText = 'background:var(--accent,#3b82f6); color:#fff;';
-        ok.addEventListener('click', function() {
-            var raw = {};
-            asm.params.forEach(function(pd) { raw[pd.name] = inputs[pd.name].value; });
-            modal.remove();
-            addAssembly(asm, raw);
-        });
-        actions.appendChild(cancel);
-        actions.appendChild(ok);
-        box.appendChild(actions);
-        modal.appendChild(box);
-        modal.addEventListener('click', function(e) { if (e.target === modal) modal.remove(); });
-        document.body.appendChild(modal);
+        updateAssemblyModalError();
+    }
+
+    function assemblyModalValues() {
+        var raw = {};
+        var inputs = document.querySelectorAll('#asm-fields [data-param]');
+        for (var i = 0; i < inputs.length; i++) raw[inputs[i].dataset.param] = inputs[i].value;
+        return raw;
+    }
+
+    // Show what is wrong with the typed parameters and keep Insert disabled until it is fixed
+    function updateAssemblyModalError() {
+        if (!asmModalAssembly) return;
+        var error = assemblyParamsError(asmModalAssembly, assemblyModalValues());
+        var box = document.getElementById('asm-error');
+        box.textContent = error || '';
+        box.style.display = error ? '' : 'none';
+        document.getElementById('asm-confirm').disabled = !!error;
+    }
+
+    function openAssemblyParamsModal(asm) {
+        asmModalAssembly = asm;
+        renderAssemblyModal(asm, null);
+        document.getElementById('asm-modal').classList.add('open');
+        var first = document.querySelector('#asm-fields [data-param]');
+        if (first) first.focus();
+    }
+
+    function closeAssemblyModal() {
+        asmModalAssembly = null;
+        document.getElementById('asm-modal').classList.remove('open');
+    }
+
+    function confirmAssemblyModal() {
+        var asm = asmModalAssembly;
+        if (!asm) return;
+        var raw = assemblyModalValues();
+        if (assemblyParamsError(asm, raw)) return;
+        closeAssemblyModal();
+        addAssembly(asm, raw);
     }
 
     function loadCustomTemplates() {
@@ -11112,7 +11208,8 @@ window.addEventListener('load', function() {
         }));
         // Assemblies: parameterised compositions that spawn a Group of pieces
         addSection(t('asm.section'), builtInAssemblies.map(function(asm) {
-            return makeAddMenuItem(t(asm.nameKey), '', function() { openAssemblyParamsModal(asm); });
+            var dims = asm.dims ? asm.dims(normalizeAssemblyParams(asm, null)) : '';
+            return makeAddMenuItem(t(asm.nameKey), dims, function() { openAssemblyParamsModal(asm); });
         }));
         addSection(t('template.custom'), loadCustomTemplates().map(function(tpl, idx) {
             return makeAddMenuItem(
@@ -11305,7 +11402,16 @@ window.addEventListener('load', function() {
         if (e.target.files.length > 0 && catalogDraft) importCatalog(e.target.files[0]);
         e.target.value = '';
     });
-    [['stock-modal', closeStockModal], ['catalog-modal', closeCatalogModal], ['colors-modal', closeColorsModal]].forEach(function(pair) {
+    document.getElementById('asm-cancel').addEventListener('click', closeAssemblyModal);
+    document.getElementById('asm-confirm').addEventListener('click', confirmAssemblyModal);
+    document.getElementById('asm-modal').addEventListener('keydown', function(e) {
+        // Enter inserts from any field; on a button it is that button's own click
+        if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
+            e.preventDefault();
+            confirmAssemblyModal();
+        }
+    });
+    [['stock-modal', closeStockModal], ['catalog-modal', closeCatalogModal], ['colors-modal', closeColorsModal], ['asm-modal', closeAssemblyModal]].forEach(function(pair) {
         var modal = document.getElementById(pair[0]);
         var mouseDownOnOverlay = false;
         modal.addEventListener('mousedown', function(e) {
@@ -11469,6 +11575,7 @@ window.addEventListener('load', function() {
             showModeBanner(t('paint.hint'));
         }
         if (colorsDraft) renderColorsModal();
+        if (asmModalAssembly) renderAssemblyModal(asmModalAssembly, assemblyModalValues());
         var modal = document.getElementById('split-modal');
         if (modal && modal.classList.contains('open')) {
             var axisSel = document.getElementById('split-axis');
