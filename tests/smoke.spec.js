@@ -1181,6 +1181,39 @@ test('surface colors: sides per shape, cut faces, save round trip and paint tota
     expect(result.partsHeader).toBe('Surface');
 });
 
+test('ungrouping gives the parts their own colors back, not the selection tint', async ({ page }) => {
+    await gotoApp(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        app.setFinishes([{ id: 'r', name: 'Red', hex: '#b03020', kind: 'opaque' }]);
+        const base = { notches: 0, csgModified: false, rx: 0, ry: 0, rz: 0, w: 100, h: 20, d: 50, groupId: 'grp_1' };
+        app.restoreScene(JSON.stringify({
+            pieces: [
+                { ...base, type: 'Board', id: 1, label: 'Raw', px: 0, py: 10, pz: 0 },
+                { ...base, type: 'Board', id: 2, label: 'Painted', px: 200, py: 10, pz: 0, colors: { top: 'r' } }
+            ],
+            groups: [{ gId: 'grp_1', px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0 }]
+        }));
+        // restoreScene replaces the pieces and groups arrays, so read them fresh
+        const parts = app.getPieces().slice();
+        const look = () => parts.map((m) => [m.material.color.getHex(), m.material.emissive.getHex()]);
+        const before = look();
+        const group = parts[0].parent;
+        app.selectGroup(group);
+        const tinted = look();
+        app.ungroup();
+        return {
+            before,
+            tinted,
+            after: look(),
+            parents: parts.map((m) => m.parent === app.scene)
+        };
+    });
+    expect(result.tinted).not.toEqual(result.before);
+    expect(result.after).toEqual(result.before);
+    expect(result.parents).toEqual([true, true]);
+});
+
 test('colors dialog adds a RAL color, saves it to the catalog and removing it clears the sides', async ({ page }) => {
     await gotoApp(page);
     await page.evaluate(() => {
