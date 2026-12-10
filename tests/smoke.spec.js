@@ -1567,3 +1567,109 @@ test('frame of four rails: every corner joint fits, parts merge on the sheet, cu
     expect(result.noOpening).toBe('Outer width (mm): at least 110 mm');
     expect(result.rejected).toBe(false);
 });
+
+test('leg-and-apron base: legs and aprons fit, holes take the pins, parts merge on the sheet', async ({ page }) => {
+    await gotoApp(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        const THREE = app.THREE;
+        app.setLanguage('en');
+        function volume(geo) {
+            const p = geo.attributes.position;
+            const idx = geo.index;
+            const n = idx ? idx.count : p.count;
+            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+            let v = 0;
+            for (let i = 0; i < n; i += 3) {
+                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
+                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
+                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
+                v += a.dot(b.cross(c)) / 6;
+            }
+            return v;
+        }
+        function overlap(m1, m2) {
+            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
+        }
+        // Same mesh at the same place, built from other geometry
+        function placed(m, geo) {
+            const copy = new THREE.Mesh(geo);
+            m.updateMatrixWorld(true);
+            m.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
+            copy.updateMatrixWorld(true);
+            return copy;
+        }
+        // A pin 0.05 mm thinner: the BSP leaves slivers where its wall lies on the wall of its hole
+        const thin = (d) => placed(d, new THREE.CylinderGeometry(d.userData.r - 0.05, d.userData.r - 0.05, d.userData.h, 32));
+        const blank = (m) => placed(m, new THREE.BoxGeometry(m.userData.w, m.userData.h, m.userData.d));
+        const asm = app.builtInAssemblies.find((a) => a.key === 'base');
+        const out = {};
+        [
+            { key: 'twoPins', p: { width: 600, depth: 400, height: 450 } },
+            { key: 'onePin', p: { width: 500, depth: 700, height: 300, apronHeight: 30, apronThickness: 20, legSize: 35, apronInset: 0 } }
+        ].forEach(({ key, p }) => {
+            app.restoreScene(JSON.stringify({ pieces: [], groups: [], rulers: [] }));
+            const inserted = app.addAssembly(asm, p);
+            app.scene.updateMatrixWorld(true);
+            const all = app.getPieces();
+            const boards = all.filter((m) => m.userData.type === 'Board');
+            const dowels = all.filter((m) => m.userData.type === 'Dowel');
+            const box = new THREE.Box3();
+            all.forEach((m) => box.expandByObject(m));
+            let maxOverlap = 0;
+            boards.forEach((m, i) => {
+                boards.slice(i + 1).forEach((o) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, o))); });
+                dowels.forEach((d) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, thin(d)))); });
+            });
+            // Every pin lies wholly in the blanks of the two parts it joins, half in each
+            const pinFill = dowels.map((d) => {
+                const shares = boards.map((m) => overlap(d, blank(m))).filter((v) => v > 1e-3);
+                return { parts: shares.length, rest: Math.abs(shares.reduce((s, v) => s + v, 0) - volume(d.geometry)) };
+            });
+            const sheet = app.buildWorkshopSheet();
+            const before = all.map((m) => volume(m.geometry));
+            app.restoreScene(app.serializeScene());
+            out[key] = {
+                inserted,
+                size: box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 100) / 100),
+                notches: boards.map((m) => m.userData.notches),
+                pins: dowels.length,
+                bought: dowels.every((d) => d.userData.bought === true),
+                maxOverlap,
+                pinParts: [...new Set(pinFill.map((f) => f.parts))],
+                pinRest: Math.max(...pinFill.map((f) => f.rest)),
+                parts: Array.from(sheet.querySelector('tbody').querySelectorAll('tr')).map((r) => r.children[2].textContent + ' ' + r.children[3].textContent),
+                drillPages: sheet.querySelectorAll('.sheet-drill').length,
+                reloadDiff: Math.max(...app.getPieces().map((m, i) => Math.abs(volume(m.geometry) - before[i])))
+            };
+        });
+        const defaults = { width: 600, depth: 400, height: 450, legSize: 45, apronHeight: 80, apronThickness: 20, apronInset: 5 };
+        out.thinLegs = asm.validate(Object.assign({}, defaults, { legSize: 35 }));
+        out.narrow = asm.validate(Object.assign({}, defaults, { width: 200, legSize: 80 }));
+        out.low = asm.validate(Object.assign({}, defaults, { height: 90 }));
+        return out;
+    });
+
+    ['twoPins', 'onePin'].forEach((key) => {
+        const r = result[key];
+        expect(r.inserted).toBe(true);
+        expect(r.bought).toBe(true);
+        expect(r.maxOverlap).toBeLessThan(0.1);
+        expect(r.pinParts).toEqual([2]);
+        expect(r.pinRest).toBeLessThan(0.1);
+        expect(r.drillPages).toBe(1);
+        expect(r.reloadDiff).toBeLessThan(0.01);
+    });
+    // 80 mm aprons take two 8 mm pins per joint: four holes in each leg, four in each apron
+    expect(result.twoPins.size).toEqual([600, 450, 400]);
+    expect(result.twoPins.notches).toEqual([4, 4, 4, 4, 4, 4, 4, 4]);
+    expect(result.twoPins.pins).toBe(16);
+    expect(result.twoPins.parts).toEqual(['4× Leg', '2× Long apron', '2× End apron', '16× Dowel']);
+    // 30 mm aprons take one 8 mm pin
+    expect(result.onePin.size).toEqual([500, 300, 700]);
+    expect(result.onePin.notches).toEqual([2, 2, 2, 2, 2, 2, 2, 2]);
+    expect(result.onePin.pins).toBe(8);
+    expect(result.thinLegs).toBe('Leg size (mm): at least 40 mm');
+    expect(result.narrow).toBe('Width (mm): at least 212 mm');
+    expect(result.low).toBe('Height (mm): at least 100 mm');
+});

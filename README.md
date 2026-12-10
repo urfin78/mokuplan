@@ -52,7 +52,7 @@ File → Colors holds the paints, glazes and oils of the project. Start from a R
 
 The `+ Add` menu has one entry per basic shape. Size a piece the way you use it, such as a batten or a dowel pin marked as bought, and save it with **Save as Template** in the side panel: it then appears in the menu under My Templates. Templates stay in your browser and can be exported and imported as a file. A model never depends on them, since it keeps the shape and size of every piece itself.
 
-Assemblies build a common part of many projects from a few dimensions, with the joints already cut. The frame of four rails, for a picture frame, a mirror or a door, comes with mitered corners, half laps or dowels. With dowels it brings the pins as bought parts and the holes for them, so the workshop sheet has a drilling plan.
+Assemblies build a common part of many projects from a few dimensions, with the joints already cut. The frame of four rails, for a picture frame, a mirror or a door, comes with mitered corners, half laps or dowels. The leg-and-apron base carries a table, a stool or a bench: four square legs and four aprons, set back from the faces of the legs. Dowelled joints bring the pins as bought parts and the holes for them, so the workshop sheet has a drilling plan.
 
 ### Plan your material and costs
 
@@ -106,7 +106,7 @@ To have an AI write a model from a description, give it [`docs/model-authoring.m
 <summary><strong>Templates</strong></summary>
 
 - Custom templates stored in your browser, with JSON export and import
-- Assemblies with their joints already cut: a frame of four rails with mitered, half-lapped or dowelled corners
+- Assemblies with their joints already cut: a frame of four rails with mitered, half-lapped or dowelled corners, and a dowelled leg-and-apron base
 
 </details>
 

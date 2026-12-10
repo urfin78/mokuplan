@@ -1408,7 +1408,18 @@ window.addEventListener('load', function() {
             'asm.frame.joint.dowel': 'Dowels',
             'asm.frame.rail': 'Rail {n}',
             'asm.frame.stile': 'Stile {n}',
-            'asm.frame.dowel': 'Dowel {n}',
+            'asm.dowel': 'Dowel {n}',
+            'asm.base': 'Leg-and-Apron Base',
+            'asm.base.width': 'Width (mm)',
+            'asm.base.depth': 'Depth (mm)',
+            'asm.base.height': 'Height (mm)',
+            'asm.base.legSize': 'Leg size (mm)',
+            'asm.base.apronHeight': 'Apron height (mm)',
+            'asm.base.apronThickness': 'Apron thickness (mm)',
+            'asm.base.apronInset': 'Apron set back (mm)',
+            'asm.base.leg': 'Leg {n}',
+            'asm.base.longApron': 'Long apron {n}',
+            'asm.base.endApron': 'End apron {n}',
             'lang.label': 'Language'
         },
         de: {
@@ -1804,7 +1815,18 @@ window.addEventListener('load', function() {
             'asm.frame.joint.dowel': 'Dübel',
             'asm.frame.rail': 'Querstück {n}',
             'asm.frame.stile': 'Seitenstück {n}',
-            'asm.frame.dowel': 'Dübel {n}',
+            'asm.dowel': 'Dübel {n}',
+            'asm.base': 'Untergestell',
+            'asm.base.width': 'Breite (mm)',
+            'asm.base.depth': 'Tiefe (mm)',
+            'asm.base.height': 'Höhe (mm)',
+            'asm.base.legSize': 'Beinstärke (mm)',
+            'asm.base.apronHeight': 'Zargenhöhe (mm)',
+            'asm.base.apronThickness': 'Zargenstärke (mm)',
+            'asm.base.apronInset': 'Zargenrücksprung (mm)',
+            'asm.base.leg': 'Bein {n}',
+            'asm.base.longApron': 'Längszarge {n}',
+            'asm.base.endApron': 'Querzarge {n}',
             'lang.label': 'Sprache'
         }
     };
@@ -5145,9 +5167,9 @@ window.addEventListener('load', function() {
     // shows the section only when this list has entries.
     var builtInAssemblies = [];
 
-    // Wooden dowel pin for a frame of thickness t: at least 3 mm of wood is left on either side
-    // of the hole, and the length is the usual one for that diameter
-    function frameDowel(t) {
+    // Wooden dowel pin for a part of thickness t (the pin runs in its middle): at least 3 mm of
+    // wood is left on either side of the hole, and the length is the usual one for that diameter
+    function assemblyDowel(t) {
         if (t >= 30) return { dia: 10, len: 40 };
         if (t >= 20) return { dia: 8, len: 40 };
         return { dia: 6, len: 30 };
@@ -5180,7 +5202,7 @@ window.addEventListener('load', function() {
         validate: function(p) {
             if (p.joint === 'dowel') {
                 // The hole in the stile stops at least 6 mm short of its outer edge
-                var minRail = frameDowel(p.thickness).len / 2 + 1 + 6;
+                var minRail = assemblyDowel(p.thickness).len / 2 + 1 + 6;
                 if (p.railWidth < minRail) return assemblyMinError(this, 'railWidth', minRail);
             }
             // An opening of at least 20 mm
@@ -5230,7 +5252,7 @@ window.addEventListener('load', function() {
                 return specs;
             }
             // Dowels: rails between the stiles, the joint plane at x = ±(W/2 − R)
-            var dw = frameDowel(T);
+            var dw = assemblyDowel(T);
             var railLen = W - 2 * R;
             // Hole depth on either side of the joint: half a dowel and 1 mm for glue
             var depth = dw.len / 2 + 1;
@@ -5265,7 +5287,134 @@ window.addEventListener('load', function() {
                         specs.push({
                             type: 'Dowel', r: dw.dia / 2, h: dw.len, bought: true,
                             px: s * (W / 2 - R), py: y + o, pz: 0, rz: Math.PI / 2,
-                            labelKey: 'asm.frame.dowel', labelVars: { n: ++n }
+                            labelKey: 'asm.dowel', labelVars: { n: ++n }
+                        });
+                    });
+                });
+            });
+            return specs;
+        }
+    });
+
+    // Leg-and-apron base, standing on the floor and centered: four square legs at the corners
+    // and four aprons between them, flush with the top of the legs and set back from their outer
+    // faces, all joined with dowel pins (bought) in blind holes, two per joint where the apron
+    // is high enough. Width runs along X, depth along Z. The top it carries is not part of it.
+    // The legs are one part turned into their corners, like the lantern's posts: the holes are
+    // given for the leg at +X/+Z, whose inner faces look to −X and −Z, and on both faces they sit
+    // the same distance from the outer side, so every leg is the same. Long aprons (along X) and
+    // end aprons (along Z) are each one part as well.
+    builtInAssemblies.push({
+        key: 'base',
+        nameKey: 'asm.base',
+        params: [
+            { name: 'width',          labelKey: 'asm.base.width',          default: 600, min: 150, max: 3000 },
+            { name: 'depth',          labelKey: 'asm.base.depth',          default: 400, min: 150, max: 3000 },
+            { name: 'height',         labelKey: 'asm.base.height',         default: 450, min: 100, max: 1500 },
+            { name: 'legSize',        labelKey: 'asm.base.legSize',        default: 45,  min: 20,  max: 150 },
+            { name: 'apronHeight',    labelKey: 'asm.base.apronHeight',    default: 80,  min: 30,  max: 400 },
+            { name: 'apronThickness', labelKey: 'asm.base.apronThickness', default: 20,  min: 12,  max: 60 },
+            { name: 'apronInset',     labelKey: 'asm.base.apronInset',     default: 5,   min: 0,   max: 50 }
+        ],
+        // Called as asm.validate(p), so this is the assembly
+        validate: function(p) {
+            var dw = assemblyDowel(p.apronThickness);
+            var depth = dw.len / 2 + 1;
+            // The holes from the two inner faces of a leg must not meet: each stops a radius short
+            // of the other's line, which also keeps the apron within the leg
+            var minLeg = depth + dw.dia / 2 + p.apronInset + p.apronThickness / 2;
+            if (p.legSize < minLeg) return assemblyMinError(this, 'legSize', minLeg);
+            // An apron long enough for a hole at either end and 10 mm between them
+            var minSide = 2 * p.legSize + 2 * depth + 10;
+            if (p.width < minSide) return assemblyMinError(this, 'width', minSide);
+            if (p.depth < minSide) return assemblyMinError(this, 'depth', minSide);
+            if (p.height < p.apronHeight + 20) return assemblyMinError(this, 'height', p.apronHeight + 20);
+            return null;
+        },
+        dims: function(p) { return formatMm(p.width) + '×' + formatMm(p.depth) + '×' + formatMm(p.height); },
+        build: function(p) {
+            var W = p.width, D = p.depth, H = p.height, S = p.legSize;
+            var A = p.apronHeight, T = p.apronThickness, I = p.apronInset;
+            // Tools reach this far past the surface they open, so no tool face lies on a part face
+            var E = 0.5;
+            var dw = assemblyDowel(T);
+            var r = dw.dia / 2;
+            // Hole depth on either side of a joint: half a dowel and 1 mm for glue
+            var depth = dw.len / 2 + 1;
+            // Pins up the apron, symmetric about its middle so turned parts keep the same holes
+            var offsets = A >= 4 * dw.dia ? [-A / 4, A / 4] : [0];
+            // Middle of the aprons: height, and distance from the outer face of the legs
+            var apronY = H - A / 2;
+            var apronOut = I + T / 2;
+            // The same from the middle of a leg, towards its outer side
+            var side = S / 2 - apronOut;
+            var specs = [];
+
+            var legHoles = [];
+            offsets.forEach(function(o) {
+                var y = apronY + o - H / 2;
+                // Into the −X face, along X, for the apron that runs along X at this corner
+                legHoles.push({ type: 'Dowel', r: r, h: depth + E, px: -S / 2 + depth / 2 - E / 2, py: y, pz: side, rz: Math.PI / 2 });
+                // Into the −Z face, along Z
+                legHoles.push({ type: 'Dowel', r: r, h: depth + E, px: side, py: y, pz: -S / 2 + depth / 2 - E / 2, rx: Math.PI / 2 });
+            });
+            var corners = [
+                { sx: -1, sz: -1, ry: Math.PI },
+                { sx:  1, sz: -1, ry: Math.PI / 2 },
+                { sx:  1, sz:  1, ry: 0 },
+                { sx: -1, sz:  1, ry: -Math.PI / 2 }
+            ];
+            corners.forEach(function(c, i) {
+                specs.push({
+                    type: 'Board', w: S, h: H, d: S,
+                    px: c.sx * (W / 2 - S / 2), py: H / 2, pz: c.sz * (D / 2 - S / 2), ry: c.ry,
+                    labelKey: 'asm.base.leg', labelVars: { n: i + 1 }, cuts: legHoles
+                });
+            });
+
+            // Into both ends of an apron, along its X
+            function apronHoles(len) {
+                var holes = [];
+                [-1, 1].forEach(function(s) {
+                    offsets.forEach(function(o) {
+                        holes.push({ type: 'Dowel', r: r, h: depth + E, px: s * (len / 2 - depth / 2 + E / 2), py: o, pz: 0, rz: Math.PI / 2 });
+                    });
+                });
+                return holes;
+            }
+            var longLen = W - 2 * S;
+            var endLen = D - 2 * S;
+            var longHoles = apronHoles(longLen);
+            var endHoles = apronHoles(endLen);
+            [1, -1].forEach(function(s, i) {
+                specs.push({
+                    type: 'Board', w: longLen, h: A, d: T,
+                    px: 0, py: apronY, pz: s * (D / 2 - apronOut), ry: s > 0 ? 0 : Math.PI,
+                    labelKey: 'asm.base.longApron', labelVars: { n: i + 1 }, cuts: longHoles
+                });
+            });
+            [1, -1].forEach(function(s, i) {
+                specs.push({
+                    type: 'Board', w: endLen, h: A, d: T,
+                    px: s * (W / 2 - apronOut), py: apronY, pz: 0, ry: s > 0 ? Math.PI / 2 : -Math.PI / 2,
+                    labelKey: 'asm.base.endApron', labelVars: { n: i + 1 }, cuts: endHoles
+                });
+            });
+
+            // The pins, centered on the joint planes, the inner faces of the legs
+            var n = 0;
+            [-1, 1].forEach(function(sx) {
+                [-1, 1].forEach(function(sz) {
+                    offsets.forEach(function(o) {
+                        specs.push({
+                            type: 'Dowel', r: r, h: dw.len, bought: true,
+                            px: sx * (W / 2 - S), py: apronY + o, pz: sz * (D / 2 - apronOut), rz: Math.PI / 2,
+                            labelKey: 'asm.dowel', labelVars: { n: ++n }
+                        });
+                        specs.push({
+                            type: 'Dowel', r: r, h: dw.len, bought: true,
+                            px: sx * (W / 2 - apronOut), py: apronY + o, pz: sz * (D / 2 - S), rx: Math.PI / 2,
+                            labelKey: 'asm.dowel', labelVars: { n: ++n }
                         });
                     });
                 });
