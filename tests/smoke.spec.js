@@ -1256,9 +1256,11 @@ test('paint mode paints the clicked side, Shift+click the whole part', async ({ 
     await expect(page.locator('#paint-palette')).not.toHaveClass(/\bopen\b/);
 });
 
-test('workshop sheet adds a cut top view for parts under a top', async ({ page }) => {
+test('workshop sheet adds a cut top view for parts under a top, faces on the cut shown whole', async ({ page }) => {
     await gotoApp(page);
-    const result = await page.evaluate(() => {
+    const result = await page.evaluate(async () => {
+        const app = window.__app;
+        const THREE = app.THREE;
         const spec = (id, label, w, h, d, x, y, z) => ({
             type: 'Board', id, label, notches: 0, csgModified: false,
             px: x, py: y, pz: z, rx: 0, ry: 0, rz: 0, w, h, d
@@ -1269,13 +1271,45 @@ test('workshop sheet adds a cut top view for parts under a top', async ({ page }
             pieces.push(spec(2 + i, 'Leg', 40, 200, 40, x, 100, z));
         });
         pieces.push(spec(6, 'Rail', 220, 60, 20, 0, 170, -130), spec(7, 'Rail', 220, 60, 20, 0, 170, 130));
-        window.__app.setLanguage('en');
-        window.__app.restoreScene(JSON.stringify({ pieces }));
-        const sheet = window.__app.buildWorkshopSheet();
-        return Array.from(sheet.querySelectorAll('.sheet-section figcaption')).map((c) => c.textContent);
+        app.setLanguage('en');
+        app.restoreScene(JSON.stringify({ pieces }));
+        const sheet = app.buildWorkshopSheet();
+        const captions = Array.from(sheet.querySelectorAll('.sheet-section figcaption')).map((c) => c.textContent);
+        // Background pixels in the section at 200 mm, seen from straight above at height camY and
+        // framed inside the top of a rail or a leg, which lies right on the cut
+        async function gaps(x, z, halfW, halfD, camY) {
+            const cam = new THREE.OrthographicCamera(-halfW, halfW, halfD, -halfD, 1, 5000);
+            cam.position.set(x, camY, z);
+            cam.up.set(0, 0, -1);
+            cam.lookAt(x, 0, z);
+            cam.updateMatrixWorld(true);
+            const img = new Image();
+            img.src = app.renderViewToDataURL(cam, 100, 100, { clean: true, clipY: 200 });
+            await img.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 100;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const px = ctx.getImageData(0, 0, 100, 100).data;
+            let white = 0;
+            for (let i = 0; i < px.length; i += 4) {
+                if (px[i] > 250 && px[i + 1] > 250 && px[i + 2] > 250) white++;
+            }
+            return white;
+        }
+        // Whether rounding clips such a face depends on the camera distance, so try many
+        const failed = [];
+        for (let camY = 400; camY < 2000; camY += 73.7) {
+            const rail = await gaps(0, -130, 100, 8, camY);
+            const leg = await gaps(130, 130, 18, 18, camY);
+            if (rail || leg) failed.push({ camY, rail, leg });
+        }
+        return { captions, failed };
     });
     // Cut right on top of legs and rails: the table top is taken away whole
-    expect(result).toEqual(['Top view cut at 200 mm height: everything above taken away, cut faces dark (mm)']);
+    expect(result.captions).toEqual(['Top view cut at 200 mm height: everything above taken away, cut faces dark (mm)']);
+    // ... and the tops of legs and rails show without the background breaking through
+    expect(result.failed).toEqual([]);
 });
 
 test('Japanese lantern example is joined without glue: joints fit, nothing overlaps, cuts survive save/reload', async ({ page }) => {
