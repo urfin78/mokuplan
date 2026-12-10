@@ -119,8 +119,7 @@ test('screenshot: cross-lap joint', async ({ page }) => {
             groups: [],
             rulers: []
         }));
-        // restoreScene replaces the pieces array, so app.pieces is stale here
-        const byLabel = (label) => app.scene.children.find((o) => o.userData.label === label);
+        const byLabel = (label) => app.pieces.find((m) => m.userData.label === label);
         const lower = byLabel('Lower');
         const upper = byLabel('Upper');
         lower.updateMatrixWorld(true);

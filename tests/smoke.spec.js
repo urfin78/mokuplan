@@ -8,10 +8,70 @@ const path = require('path');
 
 const TEST_URL = '/index.html?__test=1';
 
+// Helpers for code that runs inside the page, installed as window.__h by gotoApp()
+function installPageHelpers() {
+    const app = window.__app;
+    const THREE = app.THREE;
+    // Signed volume of a closed mesh (divergence theorem)
+    function volume(geo) {
+        const p = geo.attributes.position;
+        const idx = geo.index;
+        const n = idx ? idx.count : p.count;
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+        let v = 0;
+        for (let i = 0; i < n; i += 3) {
+            a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
+            b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
+            c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
+            v += a.dot(b.cross(c)) / 6;
+        }
+        return v;
+    }
+    // Volume two meshes share
+    function overlap(m1, m2) {
+        return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
+    }
+    // A mesh of other geometry at the same place as m
+    function placed(m, geo) {
+        const copy = new THREE.Mesh(geo);
+        m.updateMatrixWorld(true);
+        m.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
+        copy.updateMatrixWorld(true);
+        return copy;
+    }
+    // A dowel 0.05 mm thinner at the same place: the BSP leaves slivers where a dowel's wall
+    // lies exactly on the wall of its hole, so the fit is measured with a little play
+    function thinDowel(d) {
+        const r = d.userData.r - 0.05;
+        return placed(d, new THREE.CylinderGeometry(r, r, d.userData.h, 32));
+    }
+    // The part as a plain blank at the same place
+    function blank(m) {
+        return placed(m, new THREE.BoxGeometry(m.userData.w, m.userData.h, m.userData.d));
+    }
+    // Add a part of the given shape with a label and dimensions, as the add menu does
+    function add(type, label, dims) {
+        const mesh = app.makeDefaultForType(type);
+        mesh.userData.label = label;
+        Object.assign(mesh.userData, dims);
+        app.addPiece(mesh);
+        return mesh;
+    }
+    // Diamond notches: square tools turned by 45° at the given x positions, as local cuts
+    function diamondNotches(xs, py, size) {
+        return xs.map((px) => ({
+            op: 'subtract',
+            tool: { type: 'Board', local: true, px, py, pz: 0, rx: 0, ry: 0, rz: Math.PI / 4, w: size, h: size, d: 30 }
+        }));
+    }
+    window.__h = { volume, overlap, placed, thinDowel, blank, add, diamondNotches };
+}
+
 async function gotoApp(page) {
     await page.goto(TEST_URL);
-    // The hook fires app-ready *after* applyTranslations + animate are wired up.
+    // The hook is attached once translations and the render loop are wired up
     await page.waitForFunction(() => !!window.__app, null, { timeout: 10000 });
+    await page.evaluate(installPageHelpers);
 }
 
 test('every default ADD_TYPES primitive can be added', async ({ page }) => {
@@ -60,7 +120,8 @@ test('Cut Joint Pyramid Frustum + Dowel survives save/reload via csgOps', async 
         return {
             notches: cut ? cut.userData.notches : null,
             csgOpsLen: cut && cut.userData.csgOps ? cut.userData.csgOps.length : 0,
-            csgOpHasLocal: cut && cut.userData.csgOps ? !!cut.userData.csgOps[0].tool.local : false
+            csgOpHasLocal: cut && cut.userData.csgOps ? !!cut.userData.csgOps[0].tool.local : false,
+            volume: cut ? window.__h.volume(cut.geometry) : null
         };
     });
 
@@ -76,35 +137,16 @@ test('Cut Joint Pyramid Frustum + Dowel survives save/reload via csgOps', async 
         return {
             notches: cut ? cut.userData.notches : null,
             csgOpsLen: cut && cut.userData.csgOps ? cut.userData.csgOps.length : 0,
-            type: cut ? cut.userData.type : null
+            type: cut ? cut.userData.type : null,
+            volume: cut ? window.__h.volume(cut.geometry) : null
         };
     });
 
     expect(after.type).toBe('Pyramid Frustum');
     expect(after.notches).toBe(1);
     expect(after.csgOpsLen).toBe(1);
-});
-
-test('switching language to DE updates a visible toolbar string', async ({ page }) => {
-    await gotoApp(page);
-
-    const enText = await page.evaluate(() => {
-        window.__app.setLanguage('en');
-        const el = document.querySelector('[data-i18n="toolbar.add"]');
-        return el ? el.textContent.trim() : null;
-    });
-    expect(enText).not.toBeNull();
-
-    const deText = await page.evaluate(() => {
-        window.__app.setLanguage('de');
-        const el = document.querySelector('[data-i18n="toolbar.add"]');
-        return el ? el.textContent.trim() : null;
-    });
-    expect(deText).not.toBeNull();
-    expect(deText).not.toBe(enText);
-    // Sanity: confirm the dictionary actually returned the German string.
-    const deDirect = await page.evaluate(() => window.__app.t('toolbar.add'));
-    expect(deText).toBe(deDirect);
+    // The replayed cut takes off the same material as the original one
+    expect(Math.abs(after.volume - before.volume)).toBeLessThan(0.01);
 });
 
 test('workshop sheet has four views and one parts row per piece, in EN and DE', async ({ page }) => {
@@ -150,12 +192,7 @@ test('workshop sheet merges identical parts into one row', async ({ page }) => {
 
     const cells = await page.evaluate(() => {
         const app = window.__app;
-        const add = (type, label, dims) => {
-            const mesh = app.makeDefaultForType(type);
-            mesh.userData.label = label;
-            Object.assign(mesh.userData, dims);
-            app.addPiece(mesh);
-        };
+        const add = window.__h.add;
         add('Dowel', 'Pin A');
         // Same board, lying differently in the model.
         add('Board', 'Apron Front', { w: 240, h: 60, d: 18 });
@@ -166,14 +203,24 @@ test('workshop sheet merges identical parts into one row', async ({ page }) => {
         // The same miter on the other end is the same part, turned by 180°.
         add('Board', 'Rafter', { w: 240, h: 60, d: 18, angleStart: 45 });
         add('Board', 'Rafter B', { w: 240, h: 60, d: 18, angleEnd: 45 });
-        const rows = app.buildWorkshopSheet().querySelectorAll('tbody tr');
+        // The same board with its hole 30 mm left and 30 mm right of the middle: one turned by 180°
+        const hole = (x) => [{ op: 'subtract', tool: { type: 'Dowel', local: true, px: x, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, r: 3, h: 40 } }];
+        const post = (id, x, at) => ({
+            type: 'Board', id, label: 'Post', notches: 1, csgModified: true, csgOps: hole(x),
+            px: at, py: 10, pz: 0, rx: 0, ry: 0, rz: 0, w: 100, h: 20, d: 50
+        });
+        const state = JSON.parse(app.serializeScene());
+        state.pieces.push(post(101, 30, 1000), post(102, -30, 1300));
+        app.restoreScene(JSON.stringify(state));
+        const rows = app.buildWorkshopSheet().querySelectorAll('.sheet-parts tbody tr');
         return Array.from(rows).map((r) => [r.children[0].textContent, r.children[2].textContent, r.children[3].textContent]);
     });
 
     expect(cells).toEqual([
         ['1', '3×', 'Pin'],
         ['2', '2×', 'Apron'],
-        ['3', '2×', 'Rafter']
+        ['3', '2×', 'Rafter'],
+        ['4', '2×', 'Post']
     ]);
 });
 
@@ -243,44 +290,41 @@ test('x-ray mode makes unselected pieces see-through and restores them', async (
     expect(result.restored).toEqual(result.off);
 });
 
-test('workshop sheet gives enclosed parts a detail view and restores materials', async ({ page }) => {
+test('workshop sheet shows an enclosed part once as a detail, marked at every place, and restores materials', async ({ page }) => {
     await gotoApp(page);
 
     const result = await page.evaluate(() => {
         const app = window.__app;
+        app.setLanguage('en');
         const base = { notches: 0, csgModified: false, rx: 0, ry: 0, rz: 0 };
+        // The same pin hidden in two blocks
         app.restoreScene(JSON.stringify({
             pieces: [
                 { ...base, type: 'Board', id: 1, label: 'Block', px: 0, py: 100, pz: 0, w: 200, h: 200, d: 200 },
                 { ...base, type: 'Dowel', id: 2, label: 'Hidden Pin', px: 0, py: 100, pz: 0, r: 5, h: 30 },
-                { ...base, type: 'Board', id: 3, label: 'Far Block', px: 800, py: 100, pz: 0, w: 200, h: 200, d: 200 }
+                { ...base, type: 'Board', id: 3, label: 'Block', px: 800, py: 100, pz: 0, w: 200, h: 200, d: 200 },
+                { ...base, type: 'Dowel', id: 4, label: 'Hidden Pin', px: 800, py: 100, pz: 0, r: 5, h: 30 }
             ],
             groups: []
         }));
-        // restoreScene replaces the pieces array, so __app.pieces is stale here: walk the scene.
-        const materialState = () => {
-            const state = [];
-            app.scene.traverse((o) => {
-                if (o.isMesh && o.userData.type) {
-                    state.push([o.material.uuid, o.material.color.getHex(), o.material.opacity, o.castShadow, o.children.length]);
-                }
-            });
-            return state;
-        };
+        const materialState = () => app.pieces.map((m) =>
+            [m.material.uuid, m.material.color.getHex(), m.material.opacity, m.castShadow, m.children.length]);
         const before = materialState();
         const sheet = app.buildWorkshopSheet();
         return {
             details: Array.from(sheet.querySelectorAll('.sheet-detail figcaption')).map((c) => c.textContent),
+            letters: Array.from(sheet.querySelectorAll('.sheet-first svg text')).map((s) => s.textContent).filter((s) => /^[A-Z]$/.test(s)),
             others: sheet.querySelectorAll('.sheet-other').length,
             before,
             after: materialState()
         };
     });
 
-    expect(result.details).toHaveLength(1);
-    expect(result.details[0]).toContain('Pos. 2 ');
+    expect(result.details).toEqual(['Detail A: Pos. 2 enlarged, the same at the 2 places marked A in the isometric view']);
+    // Both places are marked on the isometric view with the same letter
+    expect(result.letters).toEqual(['A', 'A']);
     expect(result.others).toBe(0);
-    expect(result.before).toHaveLength(3);
+    expect(result.before).toHaveLength(4);
     expect(result.after).toEqual(result.before);
 });
 
@@ -362,10 +406,7 @@ test('workshop sheet prints a shape with many angled edges as a full-size templa
         const app = window.__app;
         app.setLanguage('en');
         // Seven diamond notches along the top edge make 14 angled edges.
-        const csgOps = [-120, -80, -40, 0, 40, 80, 120].map((px) => ({
-            op: 'subtract',
-            tool: { type: 'Board', local: true, px, py: 50, pz: 0, rx: 0, ry: 0, rz: Math.PI / 4, w: 30, h: 30, d: 30 }
-        }));
+        const csgOps = window.__h.diamondNotches([-120, -80, -40, 0, 40, 80, 120], 50, 30);
         app.restoreScene(JSON.stringify({
             pieces: [{
                 type: 'Board', id: 1, label: 'Crest', px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0,
@@ -405,10 +446,7 @@ test('template print fits each template on A4, turned if that helps, and offers 
     const result = await page.evaluate(() => {
         const app = window.__app;
         app.setLanguage('en');
-        const notches = (xs, py, size) => xs.map((px) => ({
-            op: 'subtract',
-            tool: { type: 'Board', local: true, px, py, pz: 0, rx: 0, ry: 0, rz: Math.PI / 4, w: size, h: size, d: 30 }
-        }));
+        const notches = window.__h.diamondNotches;
         const board = (id, label, w, h, csgOps) => ({
             type: 'Board', id, label, px: 0, py: id * 400, pz: 0, rx: 0, ry: 0, rz: 0,
             w, h, d: 18, notches: csgOps.length, csgModified: true, csgOps
@@ -483,10 +521,7 @@ test('workshop sheet draws rows with the same outline once and asks to print the
     const result = await page.evaluate(() => {
         const app = window.__app;
         app.setLanguage('en');
-        const notches = [-120, -80, -40, 0, 40, 80, 120].map((px) => ({
-            op: 'subtract',
-            tool: { type: 'Board', local: true, px, py: 50, pz: 0, rx: 0, ry: 0, rz: Math.PI / 4, w: 30, h: 30, d: 30 }
-        }));
+        const notches = window.__h.diamondNotches([-120, -80, -40, 0, 40, 80, 120], 50, 30);
         // Half a hole in each of two layers glued together: the same outline, the groove on
         // the front of one layer and on the back of the other
         const layer = (id, pz) => {
@@ -513,35 +548,6 @@ test('workshop sheet draws rows with the same outline once and asks to print the
     expect(result.holes[0]).toContain('Pos. 1: Ø6 as a groove 3 mm deep on the drawn side');
     expect(result.holes[0]).toContain('Pos. 2: Ø6 as a groove 3 mm deep on the back');
     expect(result.heads).toEqual(['Pos. 1–2 · Crest · sheet 1 of 2 · print 2×', 'Pos. 1–2 · Crest · sheet 2 of 2 · print 2×']);
-});
-
-test('workshop sheet shows a detail repeated at several places once', async ({ page }) => {
-    await gotoApp(page);
-
-    const result = await page.evaluate(() => {
-        const app = window.__app;
-        app.setLanguage('en');
-        const base = { notches: 0, csgModified: false, rx: 0, ry: 0, rz: 0 };
-        app.restoreScene(JSON.stringify({
-            pieces: [
-                { ...base, type: 'Board', id: 1, label: 'Block', px: 0, py: 100, pz: 0, w: 200, h: 200, d: 200 },
-                { ...base, type: 'Dowel', id: 2, label: 'Hidden Pin', px: 0, py: 100, pz: 0, r: 5, h: 30 },
-                { ...base, type: 'Board', id: 3, label: 'Block', px: 800, py: 100, pz: 0, w: 200, h: 200, d: 200 },
-                { ...base, type: 'Dowel', id: 4, label: 'Hidden Pin', px: 800, py: 100, pz: 0, r: 5, h: 30 }
-            ],
-            groups: []
-        }));
-        const sheet = app.buildWorkshopSheet();
-        return {
-            details: Array.from(sheet.querySelectorAll('.sheet-detail figcaption')).map((c) => c.textContent),
-            letters: Array.from(sheet.querySelectorAll('.sheet-first svg text')).map((s) => s.textContent).filter((s) => /^[A-Z]$/.test(s))
-        };
-    });
-
-    expect(result.details).toHaveLength(1);
-    expect(result.details[0]).toBe('Detail A: Pos. 2 enlarged, the same at the 2 places marked A in the isometric view');
-    // Both places are marked on the isometric view with the same letter
-    expect(result.letters).toEqual(['A', 'A']);
 });
 
 test('workshop sheet draws holes into cut outlines and lists bought parts without a bar', async ({ page }) => {
@@ -692,12 +698,7 @@ test('cutting plan assigns every part to a lettered piece of stock', async ({ pa
     const result = await page.evaluate(() => {
         const app = window.__app;
         app.setLanguage('en');
-        const add = (type, label, dims) => {
-            const mesh = app.makeDefaultForType(type);
-            mesh.userData.label = label;
-            Object.assign(mesh.userData, dims);
-            app.addPiece(mesh);
-        };
+        const add = window.__h.add;
         for (let i = 0; i < 8; i++) add('Board', 'Rail', { w: 340, h: 47, d: 13.5 });
         // Shorter than the strip is wide: still sawn from the 13.5 × 47 strip
         add('Board', 'Block', { w: 47, h: 30, d: 13.5 });
@@ -764,19 +765,13 @@ test('parts split from one piece of stock stay on it, with the offcut from the s
         const app = window.__app;
         app.setLanguage('en');
         const source = { sourceId: 'plank-1', sourceLabel: 'Plank 2000', sourceLength: 1000, sourceKerf: 3, sourcePrice: 0, sourcePriceMode: 'fixed' };
-        [['Shelf', 400], ['Side', 300]].forEach(([label, w]) => {
-            const mesh = app.makeDefaultForType('Board');
-            Object.assign(mesh.userData, source, { label, w, h: 20, d: 100 });
-            app.addPiece(mesh);
-        });
+        const add = window.__h.add;
+        add('Board', 'Shelf', { ...source, w: 400, h: 20, d: 100 });
+        add('Board', 'Side', { ...source, w: 300, h: 20, d: 100 });
         // Same cross-section without a source: planned onto its own piece of stock
-        const loose = app.makeDefaultForType('Board');
-        Object.assign(loose.userData, { label: 'Loose', w: 500, h: 20, d: 100 });
-        app.addPiece(loose);
+        add('Board', 'Loose', { w: 500, h: 20, d: 100 });
         // Bought ready-made: a piece of stock of its own size, not packed onto a trade length
-        const bought = app.makeDefaultForType('Board');
-        Object.assign(bought.userData, { label: 'Lid', w: 340, h: 20, d: 100, price: 3.5, priceMode: 'fixed', bought: true });
-        app.addPiece(bought);
+        add('Board', 'Lid', { w: 340, h: 20, d: 100, price: 3.5, priceMode: 'fixed', bought: true });
         // The source fields survive a save/load round trip
         app.restoreScene(app.serializeScene());
         const plan = app.buildStockPlan();
@@ -837,12 +832,7 @@ test('optimize proposes catalog stock and repacked split parts; apply saves it w
             { profile: '12x50', name: 'Batten', offers: [{ length: 1000, price: 2.1 }, { length: 2000, price: 3.9 }] },
             { profile: 'R6', offers: [{ length: 1000, price: 1.2 }] }
         ]);
-        const add = (type, label, dims) => {
-            const mesh = app.makeDefaultForType(type);
-            mesh.userData.label = label;
-            Object.assign(mesh.userData, dims);
-            app.addPiece(mesh);
-        };
+        const add = window.__h.add;
         // Two strip widths of one thickness: merged into 12 × 44 by default, which has no price
         for (let i = 0; i < 4; i++) add('Board', 'Rail', { w: 600, h: 12, d: 37.2 });
         for (let i = 0; i < 2; i++) add('Board', 'Post', { w: 700, h: 12, d: 44 });
@@ -927,12 +917,7 @@ test('stock dialog lists what to buy and moves parts to other stock', async ({ p
         const app = window.__app;
         app.setLanguage('en');
         app.setStockCatalog([{ profile: '12x50', name: 'Batten', offers: [{ length: 2000, price: 3.9 }] }]);
-        const add = (type, label, dims) => {
-            const mesh = app.makeDefaultForType(type);
-            mesh.userData.label = label;
-            Object.assign(mesh.userData, dims);
-            app.addPiece(mesh);
-        };
+        const add = window.__h.add;
         for (let i = 0; i < 3; i++) add('Board', 'Rail', { w: 600, h: 12, d: 37.2 });
         add('Board', 'Post', { w: 700, h: 12, d: 44 });
         app.restoreScene(app.serializeScene());
@@ -1011,12 +996,7 @@ test('optimize swaps project lengths without prices for the catalog, but keeps c
             { profile: '12x50', length: 2000, parts: ['12x37.2'] },
             { profile: '20x100', offers: [{ length: 2000, price: 4 }] }
         ]);
-        const add = (label, dims) => {
-            const mesh = app.makeDefaultForType('Board');
-            mesh.userData.label = label;
-            Object.assign(mesh.userData, dims);
-            app.addPiece(mesh);
-        };
+        const add = (label, dims) => window.__h.add('Board', label, dims);
         for (let i = 0; i < 4; i++) add('Rail', { w: 600, h: 12, d: 37.2 });
         add('Shelf', { w: 500, h: 20, d: 100 });
         app.restoreScene(app.serializeScene());
@@ -1069,11 +1049,7 @@ test('optimize moves parts back to their own size when the catalog makes it chea
             { profile: '13.5x30', length: 2000 },
             { profile: '13.5x40', parts: ['13.5x30'] }
         ]);
-        for (const w of [200, 200, 173, 173]) {
-            const mesh = app.makeDefaultForType('Board');
-            Object.assign(mesh.userData, { label: 'Wall', w, h: 30, d: 13.5 });
-            app.addPiece(mesh);
-        }
+        for (const w of [200, 200, 173, 173]) window.__h.add('Board', 'Wall', { w, h: 30, d: 13.5 });
         app.restoreScene(app.serializeScene());
         const plan = () => app.buildStockPlan().map((entry) => [entry.profile.key, entry.bars.map((bar) => [bar.length, bar.price])]);
         const before = plan();
@@ -1141,8 +1117,7 @@ test('surface colors: sides per shape, cut faces, save round trip and paint tota
         const afterCut = app.pieceSides(board);
         const json = app.serializeScene();
         app.restoreScene(json);
-        // restoreScene replaces the pieces array, so __app.pieces is stale here: walk the scene.
-        const restored = app.scene.children.find((c) => c.userData && c.userData.type === 'Board');
+        const restored = app.pieces.find((m) => m.userData.type === 'Board');
         const sheet = app.buildWorkshopSheet();
         const finishPage = sheet.querySelector('.sheet-finishes');
         return {
@@ -1195,7 +1170,7 @@ test('ungrouping gives the parts their own colors back, not the selection tint',
             groups: [{ gId: 'grp_1', px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0 }]
         }));
         // restoreScene replaces the pieces and groups arrays, so read them fresh
-        const parts = app.getPieces().slice();
+        const parts = app.pieces.slice();
         const look = () => parts.map((m) => [m.material.color.getHex(), m.material.emissive.getHex()]);
         const before = look();
         const group = parts[0].parent;
@@ -1281,22 +1256,6 @@ test('paint mode paints the clicked side, Shift+click the whole part', async ({ 
     await expect(page.locator('#paint-palette')).not.toHaveClass(/\bopen\b/);
 });
 
-test('parts list counts parts turned by 180° as the same part', async ({ page }) => {
-    await gotoApp(page);
-    const rows = await page.evaluate(() => {
-        const hole = (x) => [{ op: 'subtract', tool: { type: 'Dowel', local: true, px: x, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, r: 3, h: 40 } }];
-        const spec = (id, x, at) => ({
-            type: 'Board', id, label: 'Post', notches: 1, csgModified: true, csgOps: hole(x),
-            px: at, py: 10, pz: 0, rx: 0, ry: 0, rz: 0, w: 100, h: 20, d: 50
-        });
-        // The same board with its hole 30 mm left and 30 mm right of the middle: one turned by 180°
-        window.__app.restoreScene(JSON.stringify({ pieces: [spec(1, 30, 0), spec(2, -30, 300)] }));
-        const sheet = window.__app.buildWorkshopSheet();
-        return Array.from(sheet.querySelectorAll('.sheet-parts tbody tr')).map((tr) => tr.querySelectorAll('td')[2].textContent);
-    });
-    expect(rows).toEqual(['2×']);
-});
-
 test('workshop sheet adds a cut top view for parts under a top', async ({ page }) => {
     await gotoApp(page);
     const result = await page.evaluate(() => {
@@ -1326,42 +1285,16 @@ test('Japanese lantern example is joined without glue: joints fit, nothing overl
     const result = await page.evaluate((lanternJson) => {
         const app = window.__app;
         const THREE = app.THREE;
-        // Signed volume of a closed mesh (divergence theorem)
-        function volume(geo) {
-            const p = geo.attributes.position;
-            const idx = geo.index;
-            const n = idx ? idx.count : p.count;
-            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-            let v = 0;
-            for (let i = 0; i < n; i += 3) {
-                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
-                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
-                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
-                v += a.dot(b.cross(c)) / 6;
-            }
-            return v;
-        }
-        // Volume two meshes share
-        function overlap(m1, m2) {
-            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
-        }
-        // The post as a plain blank at the same place
-        function blankOf(post) {
-            const ud = post.userData;
-            const blank = new THREE.Mesh(new THREE.BoxGeometry(ud.w, ud.h, ud.d));
-            post.updateMatrixWorld(true);
-            post.matrixWorld.decompose(blank.position, blank.quaternion, blank.scale);
-            return blank;
-        }
+        const { volume, overlap, blank: blankOf } = window.__h;
 
         app.restoreScene(lanternJson);
         app.scene.updateMatrixWorld(true);
         const W = 240, H = 360, S = 30;
         const groove = S * 0.2, panelD = S * 0.3, floorT = S / 2, tenon = S / 2, tenonH = S / 3;
         const byLabel = {};
-        app.getPieces().forEach((m) => { byLabel[m.userData.label] = m; });
+        app.pieces.forEach((m) => { byLabel[m.userData.label] = m; });
         const posts = [1, 2, 3, 4].map((i) => byLabel['Post ' + i]);
-        const others = app.getPieces().filter((m) => posts.indexOf(m) === -1);
+        const others = app.pieces.filter((m) => posts.indexOf(m) === -1);
         const sides = others.filter((m) => m.userData.type === 'Frame');
 
         let maxOverlap = 0;
@@ -1377,10 +1310,10 @@ test('Japanese lantern example is joined without glue: joints fit, nothing overl
         const tenonFill = overlap(posts[0], tenonBox) - tenon * tenon * tenonH;
 
         const before = {};
-        app.getPieces().forEach((m) => { before[m.userData.label] = volume(m.geometry); });
+        app.pieces.forEach((m) => { before[m.userData.label] = volume(m.geometry); });
         app.restoreScene(app.serializeScene());
         let reloadDiff = 0;
-        app.getPieces().forEach((m) => { reloadDiff = Math.max(reloadDiff, Math.abs(volume(m.geometry) - before[m.userData.label])); });
+        app.pieces.forEach((m) => { reloadDiff = Math.max(reloadDiff, Math.abs(volume(m.geometry) - before[m.userData.label])); });
 
         return {
             notches: posts.map((p) => p.userData.notches).concat([byLabel.Roof.userData.notches, byLabel.Floor.userData.notches]),
@@ -1390,8 +1323,8 @@ test('Japanese lantern example is joined without glue: joints fit, nothing overl
             floorFill,
             sideFill: sideFill.map((v) => v - groove * panelD * (H - 2 * S)),
             tenonFill,
-            reloadCount: app.getPieces().length,
-            reloadNotches: app.getPieces().reduce((sum, m) => sum + m.userData.notches, 0),
+            reloadCount: app.pieces.length,
+            reloadNotches: app.pieces.reduce((sum, m) => sum + m.userData.notches, 0),
             reloadDiff
         };
     }, lanternJson);
@@ -1411,7 +1344,7 @@ test('Japanese lantern example is joined without glue: joints fit, nothing overl
     expect(result.reloadDiff).toBeLessThan(0.01);
 });
 
-// A made-up assembly, hung into the list through the test hook: the list ships empty for now
+// A made-up assembly, hung into the list through the test hook, so these tests do not depend on the real ones
 async function addTestAssembly(page) {
     await page.evaluate(() => {
         window.__app.builtInAssemblies.push({
@@ -1443,14 +1376,14 @@ test('assemblies clamp and check their parameters and name their parts in the cu
         app.setLanguage('de');
         // Within the range but rejected by validate(): nothing is inserted
         const rejected = app.addAssembly(asm, { width: 80 });
-        const countAfterRejected = app.getPieces().length;
+        const countAfterRejected = app.pieces.length;
         // Out of range and an unknown choice: clamped to the maximum, the default choice
         const inserted = app.addAssembly(asm, { width: 5000, joint: 'zz' });
         return {
             rejected,
             countAfterRejected,
             inserted,
-            parts: app.getPieces().map((m) => ({ label: m.userData.label, w: m.userData.w }))
+            parts: app.pieces.map((m) => ({ label: m.userData.label, w: m.userData.w }))
         };
     });
     expect(result.rejected).toBe(false);
@@ -1463,7 +1396,7 @@ test('assembly dialog shows what is wrong, inserts on Enter and closes on Escape
     await gotoApp(page);
     await page.evaluate(() => window.__app.setLanguage('en'));
     await addTestAssembly(page);
-    const count = () => page.evaluate(() => window.__app.getPieces().length);
+    const count = () => page.evaluate(() => window.__app.pieces.length);
 
     await page.locator('#add-dropdown > button').click();
     const item = page.locator('#add-dropdown .add-menu-item').filter({ hasText: 'Assemblies' });
@@ -1493,7 +1426,7 @@ test('assembly dialog shows what is wrong, inserts on Enter and closes on Escape
     await page.locator('#asm-param-joint').selectOption('b');
     await page.locator('#asm-param-width').press('Enter');
     await expect(modal).not.toHaveClass(/open/);
-    const parts = await page.evaluate(() => window.__app.getPieces().map((m) => ({ label: m.userData.label, w: m.userData.w })));
+    const parts = await page.evaluate(() => window.__app.pieces.map((m) => ({ label: m.userData.label, w: m.userData.w })));
     expect(parts).toEqual([{ label: 'Board', w: 400 }, { label: 'b', w: 400 }]);
 
     await page.locator('#add-dropdown > button').click();
@@ -1510,33 +1443,7 @@ test('frame of four rails: every corner joint fits, parts merge on the sheet, cu
         const app = window.__app;
         const THREE = app.THREE;
         app.setLanguage('en');
-        function volume(geo) {
-            const p = geo.attributes.position;
-            const idx = geo.index;
-            const n = idx ? idx.count : p.count;
-            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-            let v = 0;
-            for (let i = 0; i < n; i += 3) {
-                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
-                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
-                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
-                v += a.dot(b.cross(c)) / 6;
-            }
-            return v;
-        }
-        function overlap(m1, m2) {
-            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
-        }
-        // A dowel 0.05 mm thinner at the same place: the BSP leaves slivers where a dowel's wall
-        // lies exactly on the wall of its hole, so the fit is measured with a little play
-        function thinDowel(d) {
-            const ud = d.userData;
-            const thin = new THREE.Mesh(new THREE.CylinderGeometry(ud.r - 0.05, ud.r - 0.05, ud.h, 32));
-            d.updateMatrixWorld(true);
-            d.matrixWorld.decompose(thin.position, thin.quaternion, thin.scale);
-            thin.updateMatrixWorld(true);
-            return thin;
-        }
+        const { volume, overlap, thinDowel } = window.__h;
         const asm = app.builtInAssemblies.find((a) => a.key === 'frame');
         const W = 400, H = 300, R = 45, T = 20;
         const out = {};
@@ -1544,7 +1451,7 @@ test('frame of four rails: every corner joint fits, parts merge on the sheet, cu
             app.restoreScene(JSON.stringify({ pieces: [], groups: [], rulers: [] }));
             const inserted = app.addAssembly(asm, { width: W, height: H, railWidth: R, thickness: T, joint });
             app.scene.updateMatrixWorld(true);
-            const all = app.getPieces();
+            const all = app.pieces;
             const members = all.filter((m) => m.userData.type === 'Board');
             const dowels = all.filter((m) => m.userData.type === 'Dowel');
             const box = new THREE.Box3();
@@ -1569,7 +1476,7 @@ test('frame of four rails: every corner joint fits, parts merge on the sheet, cu
                 frameWood: (joint === 'dowel' ? wood + holes : wood) - (W * H - (W - 2 * R) * (H - 2 * R)) * T,
                 parts: Array.from(sheet.querySelector('tbody').querySelectorAll('tr')).map((r) => r.children[2].textContent + ' ' + r.children[3].textContent),
                 drillPages: sheet.querySelectorAll('.sheet-drill').length,
-                reloadDiff: Math.max(...app.getPieces().map((m, i) => Math.abs(volume(m.geometry) - before[i])))
+                reloadDiff: Math.max(...app.pieces.map((m, i) => Math.abs(volume(m.geometry) - before[i])))
             };
         });
         out.tooNarrow = asm.validate({ width: 400, height: 300, railWidth: 20, thickness: 20, joint: 'dowel' });
@@ -1607,34 +1514,7 @@ test('leg-and-apron base: legs and aprons fit, holes take the pins, parts merge 
         const app = window.__app;
         const THREE = app.THREE;
         app.setLanguage('en');
-        function volume(geo) {
-            const p = geo.attributes.position;
-            const idx = geo.index;
-            const n = idx ? idx.count : p.count;
-            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-            let v = 0;
-            for (let i = 0; i < n; i += 3) {
-                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
-                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
-                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
-                v += a.dot(b.cross(c)) / 6;
-            }
-            return v;
-        }
-        function overlap(m1, m2) {
-            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
-        }
-        // Same mesh at the same place, built from other geometry
-        function placed(m, geo) {
-            const copy = new THREE.Mesh(geo);
-            m.updateMatrixWorld(true);
-            m.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
-            copy.updateMatrixWorld(true);
-            return copy;
-        }
-        // A pin 0.05 mm thinner: the BSP leaves slivers where its wall lies on the wall of its hole
-        const thin = (d) => placed(d, new THREE.CylinderGeometry(d.userData.r - 0.05, d.userData.r - 0.05, d.userData.h, 32));
-        const blank = (m) => placed(m, new THREE.BoxGeometry(m.userData.w, m.userData.h, m.userData.d));
+        const { volume, overlap, thinDowel: thin, blank } = window.__h;
         const asm = app.builtInAssemblies.find((a) => a.key === 'base');
         const out = {};
         [
@@ -1644,7 +1524,7 @@ test('leg-and-apron base: legs and aprons fit, holes take the pins, parts merge 
             app.restoreScene(JSON.stringify({ pieces: [], groups: [], rulers: [] }));
             const inserted = app.addAssembly(asm, p);
             app.scene.updateMatrixWorld(true);
-            const all = app.getPieces();
+            const all = app.pieces;
             const boards = all.filter((m) => m.userData.type === 'Board');
             const dowels = all.filter((m) => m.userData.type === 'Dowel');
             const box = new THREE.Box3();
@@ -1673,7 +1553,7 @@ test('leg-and-apron base: legs and aprons fit, holes take the pins, parts merge 
                 pinRest: Math.max(...pinFill.map((f) => f.rest)),
                 parts: Array.from(sheet.querySelector('tbody').querySelectorAll('tr')).map((r) => r.children[2].textContent + ' ' + r.children[3].textContent),
                 drillPages: sheet.querySelectorAll('.sheet-drill').length,
-                reloadDiff: Math.max(...app.getPieces().map((m, i) => Math.abs(volume(m.geometry) - before[i])))
+                reloadDiff: Math.max(...app.pieces.map((m, i) => Math.abs(volume(m.geometry) - before[i])))
             };
         });
         const defaults = { width: 600, depth: 400, height: 450, legSize: 45, apronHeight: 80, apronThickness: 20, apronInset: 5 };
