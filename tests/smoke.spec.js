@@ -3,6 +3,8 @@
 // Each test loads a fresh page so global state stays isolated.
 // Shared fixtures: serve Three.js from a per-worker cache instead of the CDN
 const { test, expect } = require('./fixtures');
+const fs = require('fs');
+const path = require('path');
 
 const TEST_URL = '/index.html?__test=1';
 
@@ -656,6 +658,12 @@ test('workshop sheet has a drilling plan with chains of dimensions and depths', 
 test('tall add menu stays inside the window and scrolls to its last item', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 500 });
     await gotoApp(page);
+    // A long list of custom templates makes the menu taller than the window
+    await page.evaluate(() => {
+        const templates = [];
+        for (let i = 1; i <= 20; i++) templates.push({ name: 'Board ' + i, type: 'Board', w: 100 * i, h: 20, d: 50 });
+        localStorage.setItem('woodmodeler_templates', JSON.stringify(templates));
+    });
     await page.locator('#add-dropdown > button').click();
 
     const menuFits = () => page.locator('#add-dropdown .add-menu').evaluate((menu) => ({
@@ -1278,9 +1286,11 @@ test('workshop sheet adds a cut top view for parts under a top', async ({ page }
     expect(result).toEqual(['Top view cut at 200 mm height: everything above taken away, cut faces dark (mm)']);
 });
 
-test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cuts survive save/reload', async ({ page }) => {
+test('Japanese lantern example is joined without glue: joints fit, nothing overlaps, cuts survive save/reload', async ({ page }) => {
     await gotoApp(page);
-    const result = await page.evaluate(() => {
+    const model = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'examples', 'japanese-lantern.woodmodel.json'), 'utf8'));
+    const lanternJson = JSON.stringify({ pieces: model.pieces, groups: model.groups || [], rulers: model.rulers || [] });
+    const result = await page.evaluate((lanternJson) => {
         const app = window.__app;
         const THREE = app.THREE;
         // Signed volume of a closed mesh (divergence theorem)
@@ -1311,8 +1321,7 @@ test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cut
             return blank;
         }
 
-        const asm = app.builtInAssemblies.find((a) => a.key === 'lantern');
-        app.addAssembly(asm, {});
+        app.restoreScene(lanternJson);
         app.scene.updateMatrixWorld(true);
         const W = 240, H = 360, S = 30;
         const groove = S * 0.2, panelD = S * 0.3, floorT = S / 2, tenon = S / 2, tenonH = S / 3;
@@ -1352,7 +1361,7 @@ test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cut
             reloadNotches: app.getPieces().reduce((sum, m) => sum + m.userData.notches, 0),
             reloadDiff
         };
-    });
+    }, lanternJson);
 
     // 1 floor housing + 2 grooves + 4 shoulder cuts per post; 4 blind holes in the roof
     expect(result.notches).toEqual([7, 7, 7, 7, 4, 0]);
@@ -1367,4 +1376,300 @@ test('Japanese lantern is joined without glue: joints fit, nothing overlaps, cut
     expect(result.reloadCount).toBe(10);
     expect(result.reloadNotches).toBe(4 * 7 + 4);
     expect(result.reloadDiff).toBeLessThan(0.01);
+});
+
+// A made-up assembly, hung into the list through the test hook: the list ships empty for now
+async function addTestAssembly(page) {
+    await page.evaluate(() => {
+        window.__app.builtInAssemblies.push({
+            key: 'test',
+            nameKey: 'asm.section',
+            params: [
+                { name: 'width', labelKey: 'type.Board', default: 300, min: 50, max: 1000 },
+                { name: 'joint', labelKey: 'type.Dowel', default: 'a', options: [
+                    { value: 'a', labelKey: 'type.Wedge' },
+                    { value: 'b', labelKey: 'type.Frame' }
+                ] }
+            ],
+            validate: (p) => (p.width < 100 ? 'too narrow' : null),
+            dims: (p) => p.width + ' mm',
+            build: (p) => [
+                { type: 'Board', w: p.width, h: 20, d: 40, px: 0, py: 10, pz: 0, labelKey: 'type.Board' },
+                { type: 'Board', w: p.width, h: 20, d: 40, px: 0, py: 10, pz: 100, label: p.joint }
+            ]
+        });
+    });
+}
+
+test('assemblies clamp and check their parameters and name their parts in the current language', async ({ page }) => {
+    await gotoApp(page);
+    await addTestAssembly(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        const asm = app.builtInAssemblies[app.builtInAssemblies.length - 1];
+        app.setLanguage('de');
+        // Within the range but rejected by validate(): nothing is inserted
+        const rejected = app.addAssembly(asm, { width: 80 });
+        const countAfterRejected = app.getPieces().length;
+        // Out of range and an unknown choice: clamped to the maximum, the default choice
+        const inserted = app.addAssembly(asm, { width: 5000, joint: 'zz' });
+        return {
+            rejected,
+            countAfterRejected,
+            inserted,
+            parts: app.getPieces().map((m) => ({ label: m.userData.label, w: m.userData.w }))
+        };
+    });
+    expect(result.rejected).toBe(false);
+    expect(result.countAfterRejected).toBe(0);
+    expect(result.inserted).toBe(true);
+    expect(result.parts).toEqual([{ label: 'Brett', w: 1000 }, { label: 'a', w: 1000 }]);
+});
+
+test('assembly dialog shows what is wrong, inserts on Enter and closes on Escape', async ({ page }) => {
+    await gotoApp(page);
+    await page.evaluate(() => window.__app.setLanguage('en'));
+    await addTestAssembly(page);
+    const count = () => page.evaluate(() => window.__app.getPieces().length);
+
+    await page.locator('#add-dropdown > button').click();
+    const item = page.locator('#add-dropdown .add-menu-item').filter({ hasText: 'Assemblies' });
+    await expect(item).toContainText('300 mm');
+    await item.click();
+
+    const modal = page.locator('#asm-modal');
+    await expect(modal).toHaveClass(/open/);
+    await expect(page.locator('#asm-param-width')).toHaveValue('300');
+    await expect(page.locator('#asm-param-joint option')).toHaveText(['Wedge', 'Frame']);
+    const error = page.locator('#asm-error');
+    const confirm = page.locator('#asm-confirm');
+    await expect(error).toBeHidden();
+
+    await page.locator('#asm-param-width').fill('20');
+    await expect(error).toHaveText('Board: between 50 and 1000 mm');
+    await expect(confirm).toBeDisabled();
+    await page.locator('#asm-param-width').fill('90');
+    await expect(error).toHaveText('too narrow');
+    // Enter does nothing while the input is wrong
+    await page.locator('#asm-param-width').press('Enter');
+    await expect(modal).toHaveClass(/open/);
+
+    await page.locator('#asm-param-width').fill('400');
+    await expect(error).toBeHidden();
+    await expect(confirm).toBeEnabled();
+    await page.locator('#asm-param-joint').selectOption('b');
+    await page.locator('#asm-param-width').press('Enter');
+    await expect(modal).not.toHaveClass(/open/);
+    const parts = await page.evaluate(() => window.__app.getPieces().map((m) => ({ label: m.userData.label, w: m.userData.w })));
+    expect(parts).toEqual([{ label: 'Board', w: 400 }, { label: 'b', w: 400 }]);
+
+    await page.locator('#add-dropdown > button').click();
+    await item.click();
+    await expect(modal).toHaveClass(/open/);
+    await page.locator('#asm-param-width').press('Escape');
+    await expect(modal).not.toHaveClass(/open/);
+    expect(await count()).toBe(2);
+});
+
+test('frame of four rails: every corner joint fits, parts merge on the sheet, cuts survive save/reload', async ({ page }) => {
+    await gotoApp(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        const THREE = app.THREE;
+        app.setLanguage('en');
+        function volume(geo) {
+            const p = geo.attributes.position;
+            const idx = geo.index;
+            const n = idx ? idx.count : p.count;
+            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+            let v = 0;
+            for (let i = 0; i < n; i += 3) {
+                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
+                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
+                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
+                v += a.dot(b.cross(c)) / 6;
+            }
+            return v;
+        }
+        function overlap(m1, m2) {
+            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
+        }
+        // A dowel 0.05 mm thinner at the same place: the BSP leaves slivers where a dowel's wall
+        // lies exactly on the wall of its hole, so the fit is measured with a little play
+        function thinDowel(d) {
+            const ud = d.userData;
+            const thin = new THREE.Mesh(new THREE.CylinderGeometry(ud.r - 0.05, ud.r - 0.05, ud.h, 32));
+            d.updateMatrixWorld(true);
+            d.matrixWorld.decompose(thin.position, thin.quaternion, thin.scale);
+            thin.updateMatrixWorld(true);
+            return thin;
+        }
+        const asm = app.builtInAssemblies.find((a) => a.key === 'frame');
+        const W = 400, H = 300, R = 45, T = 20;
+        const out = {};
+        ['miter', 'halfLap', 'dowel'].forEach((joint) => {
+            app.restoreScene(JSON.stringify({ pieces: [], groups: [], rulers: [] }));
+            const inserted = app.addAssembly(asm, { width: W, height: H, railWidth: R, thickness: T, joint });
+            app.scene.updateMatrixWorld(true);
+            const all = app.getPieces();
+            const members = all.filter((m) => m.userData.type === 'Board');
+            const dowels = all.filter((m) => m.userData.type === 'Dowel');
+            const box = new THREE.Box3();
+            all.forEach((m) => box.expandByObject(m));
+            let maxOverlap = 0;
+            members.forEach((m, i) => {
+                members.slice(i + 1).forEach((o) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, o))); });
+                dowels.forEach((d) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, thinDowel(d)))); });
+            });
+            // The members fill the outer size minus the opening, less the holes
+            const wood = members.reduce((s, m) => s + volume(m.geometry), 0);
+            const holes = members.reduce((s, m) => s + m.userData.w * m.userData.h * m.userData.d, 0) - wood;
+            const sheet = app.buildWorkshopSheet();
+            const before = all.map((m) => volume(m.geometry));
+            app.restoreScene(app.serializeScene());
+            out[joint] = {
+                inserted,
+                size: box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 100) / 100),
+                notches: all.map((m) => m.userData.notches),
+                bought: dowels.every((d) => d.userData.bought === true),
+                maxOverlap,
+                frameWood: (joint === 'dowel' ? wood + holes : wood) - (W * H - (W - 2 * R) * (H - 2 * R)) * T,
+                parts: Array.from(sheet.querySelector('tbody').querySelectorAll('tr')).map((r) => r.children[2].textContent + ' ' + r.children[3].textContent),
+                drillPages: sheet.querySelectorAll('.sheet-drill').length,
+                reloadDiff: Math.max(...app.getPieces().map((m, i) => Math.abs(volume(m.geometry) - before[i])))
+            };
+        });
+        out.tooNarrow = asm.validate({ width: 400, height: 300, railWidth: 20, thickness: 20, joint: 'dowel' });
+        out.noOpening = asm.validate({ width: 100, height: 300, railWidth: 45, thickness: 20, joint: 'miter' });
+        out.rejected = app.addAssembly(asm, { railWidth: 20, joint: 'dowel' });
+        return out;
+    });
+
+    ['miter', 'halfLap', 'dowel'].forEach((joint) => {
+        const r = result[joint];
+        expect(r.inserted).toBe(true);
+        expect(r.size).toEqual([400, 300, 20]);
+        expect(r.maxOverlap).toBeLessThan(0.1);
+        expect(Math.abs(r.frameWood)).toBeLessThan(0.1);
+        expect(r.reloadDiff).toBeLessThan(0.01);
+    });
+    expect(result.miter.notches).toEqual([0, 0, 0, 0]);
+    expect(result.miter.parts).toEqual(['2× Rail', '2× Stile']);
+    // Front half off the rails, back half off the stiles, at both ends
+    expect(result.halfLap.notches).toEqual([2, 2, 2, 2]);
+    expect(result.halfLap.parts).toEqual(['2× Rail', '2× Stile']);
+    // 45 mm rails take two 8 mm pins per corner
+    expect(result.dowel.notches).toEqual([4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(result.dowel.bought).toBe(true);
+    expect(result.dowel.parts).toEqual(['2× Rail', '2× Stile', '8× Dowel']);
+    expect(result.dowel.drillPages).toBe(1);
+    expect(result.tooNarrow).toBe('Rail width (mm): at least 27 mm');
+    expect(result.noOpening).toBe('Outer width (mm): at least 110 mm');
+    expect(result.rejected).toBe(false);
+});
+
+test('leg-and-apron base: legs and aprons fit, holes take the pins, parts merge on the sheet', async ({ page }) => {
+    await gotoApp(page);
+    const result = await page.evaluate(() => {
+        const app = window.__app;
+        const THREE = app.THREE;
+        app.setLanguage('en');
+        function volume(geo) {
+            const p = geo.attributes.position;
+            const idx = geo.index;
+            const n = idx ? idx.count : p.count;
+            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+            let v = 0;
+            for (let i = 0; i < n; i += 3) {
+                a.fromBufferAttribute(p, idx ? idx.getX(i) : i);
+                b.fromBufferAttribute(p, idx ? idx.getX(i + 1) : i + 1);
+                c.fromBufferAttribute(p, idx ? idx.getX(i + 2) : i + 2);
+                v += a.dot(b.cross(c)) / 6;
+            }
+            return v;
+        }
+        function overlap(m1, m2) {
+            return volume(m1.geometry) - volume(app.csgSubtract(m1, m2));
+        }
+        // Same mesh at the same place, built from other geometry
+        function placed(m, geo) {
+            const copy = new THREE.Mesh(geo);
+            m.updateMatrixWorld(true);
+            m.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale);
+            copy.updateMatrixWorld(true);
+            return copy;
+        }
+        // A pin 0.05 mm thinner: the BSP leaves slivers where its wall lies on the wall of its hole
+        const thin = (d) => placed(d, new THREE.CylinderGeometry(d.userData.r - 0.05, d.userData.r - 0.05, d.userData.h, 32));
+        const blank = (m) => placed(m, new THREE.BoxGeometry(m.userData.w, m.userData.h, m.userData.d));
+        const asm = app.builtInAssemblies.find((a) => a.key === 'base');
+        const out = {};
+        [
+            { key: 'twoPins', p: { width: 600, depth: 400, height: 450 } },
+            { key: 'onePin', p: { width: 500, depth: 700, height: 300, apronHeight: 30, apronThickness: 20, legSize: 35, apronInset: 0 } }
+        ].forEach(({ key, p }) => {
+            app.restoreScene(JSON.stringify({ pieces: [], groups: [], rulers: [] }));
+            const inserted = app.addAssembly(asm, p);
+            app.scene.updateMatrixWorld(true);
+            const all = app.getPieces();
+            const boards = all.filter((m) => m.userData.type === 'Board');
+            const dowels = all.filter((m) => m.userData.type === 'Dowel');
+            const box = new THREE.Box3();
+            all.forEach((m) => box.expandByObject(m));
+            let maxOverlap = 0;
+            boards.forEach((m, i) => {
+                boards.slice(i + 1).forEach((o) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, o))); });
+                dowels.forEach((d) => { maxOverlap = Math.max(maxOverlap, Math.abs(overlap(m, thin(d)))); });
+            });
+            // Every pin lies wholly in the blanks of the two parts it joins, half in each
+            const pinFill = dowels.map((d) => {
+                const shares = boards.map((m) => overlap(d, blank(m))).filter((v) => v > 1e-3);
+                return { parts: shares.length, rest: Math.abs(shares.reduce((s, v) => s + v, 0) - volume(d.geometry)) };
+            });
+            const sheet = app.buildWorkshopSheet();
+            const before = all.map((m) => volume(m.geometry));
+            app.restoreScene(app.serializeScene());
+            out[key] = {
+                inserted,
+                size: box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 100) / 100),
+                notches: boards.map((m) => m.userData.notches),
+                pins: dowels.length,
+                bought: dowels.every((d) => d.userData.bought === true),
+                maxOverlap,
+                pinParts: [...new Set(pinFill.map((f) => f.parts))],
+                pinRest: Math.max(...pinFill.map((f) => f.rest)),
+                parts: Array.from(sheet.querySelector('tbody').querySelectorAll('tr')).map((r) => r.children[2].textContent + ' ' + r.children[3].textContent),
+                drillPages: sheet.querySelectorAll('.sheet-drill').length,
+                reloadDiff: Math.max(...app.getPieces().map((m, i) => Math.abs(volume(m.geometry) - before[i])))
+            };
+        });
+        const defaults = { width: 600, depth: 400, height: 450, legSize: 45, apronHeight: 80, apronThickness: 20, apronInset: 5 };
+        out.thinLegs = asm.validate(Object.assign({}, defaults, { legSize: 35 }));
+        out.narrow = asm.validate(Object.assign({}, defaults, { width: 200, legSize: 80 }));
+        out.low = asm.validate(Object.assign({}, defaults, { height: 90 }));
+        return out;
+    });
+
+    ['twoPins', 'onePin'].forEach((key) => {
+        const r = result[key];
+        expect(r.inserted).toBe(true);
+        expect(r.bought).toBe(true);
+        expect(r.maxOverlap).toBeLessThan(0.1);
+        expect(r.pinParts).toEqual([2]);
+        expect(r.pinRest).toBeLessThan(0.1);
+        expect(r.drillPages).toBe(1);
+        expect(r.reloadDiff).toBeLessThan(0.01);
+    });
+    // 80 mm aprons take two 8 mm pins per joint: four holes in each leg, four in each apron
+    expect(result.twoPins.size).toEqual([600, 450, 400]);
+    expect(result.twoPins.notches).toEqual([4, 4, 4, 4, 4, 4, 4, 4]);
+    expect(result.twoPins.pins).toBe(16);
+    expect(result.twoPins.parts).toEqual(['4× Leg', '2× Long apron', '2× End apron', '16× Dowel']);
+    // 30 mm aprons take one 8 mm pin
+    expect(result.onePin.size).toEqual([500, 300, 700]);
+    expect(result.onePin.notches).toEqual([2, 2, 2, 2, 2, 2, 2, 2]);
+    expect(result.onePin.pins).toBe(8);
+    expect(result.thinLegs).toBe('Leg size (mm): at least 40 mm');
+    expect(result.narrow).toBe('Width (mm): at least 212 mm');
+    expect(result.low).toBe('Height (mm): at least 100 mm');
 });
