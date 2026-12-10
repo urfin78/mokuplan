@@ -163,21 +163,24 @@
     }
     .add-dropdown.open .add-menu { display: block; }
     .add-menu-item {
-        display: flex; justify-content: space-between; padding: 7px 12px;
+        display: flex; align-items: center; gap: 12px; padding: 7px 12px;
         cursor: pointer; font-size: 12px; color: var(--text);
     }
     .add-menu-item:hover { background: var(--surface-2); }
-    .add-menu-item .tpl-dims { color: var(--text-faint); font-size: 10px; }
+    /* The name takes the free space, so the dimensions and the delete button sit at the right */
+    .add-menu-item > span:first-child { flex: 1; }
+    .add-menu-item .tpl-dims { color: var(--text-faint); font-size: 10px; white-space: nowrap; }
     .add-menu-sep { height: 1px; background: var(--border); margin: 5px 10px; }
     .add-menu-label {
         padding: 6px 12px 3px; font-size: 10px; color: var(--text-faint);
         text-transform: uppercase; letter-spacing: .05em; font-weight: 600;
     }
-    .tpl-delete {
+    /* The add menu sits in #toolbar: the id keeps "#toolbar button" from padding the × */
+    #toolbar .tpl-delete {
         background: none; border: none; color: var(--text-faint);
-        cursor: pointer; font-size: 14px; padding: 0 4px;
+        cursor: pointer; font-size: 14px; padding: 0 4px; margin: 0; line-height: 1;
     }
-    .tpl-delete:hover { color: var(--danger); }
+    #toolbar .tpl-delete:hover { color: var(--danger); background: none; }
     #btn-save-template {
         display: none; width: 100%; background: var(--surface); color: var(--text);
         border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -240,6 +243,7 @@
         font-size: 12px; color: var(--text-muted); min-height: 20px;
     }
     #split-preview.err { color: var(--danger); }
+    .modal-error { margin-top: 12px; font-size: 12px; color: var(--danger); }
     .modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .modal-buttons button {
         background: var(--surface); color: var(--text);
@@ -927,6 +931,18 @@
     </div>
 </div>
 
+<div id="asm-modal" class="modal-overlay">
+    <div class="modal-box">
+        <h3 id="asm-title"></h3>
+        <div id="asm-fields"></div>
+        <div id="asm-error" class="modal-error" style="display:none"></div>
+        <div class="modal-buttons">
+            <button id="asm-cancel" data-i18n="asm.cancel">Cancel</button>
+            <button id="asm-confirm" class="primary" data-i18n="asm.confirm">Insert</button>
+        </div>
+    </div>
+</div>
+
 <div id="stock-modal" class="modal-overlay">
     <div class="modal-box">
         <h3 data-i18n="stock.title">Stock material</h3>
@@ -1341,19 +1357,9 @@ window.addEventListener('load', function() {
             'load.replace': 'Replace current model?',
             'load.failed': 'Failed to load file: {msg}',
             'template.name': 'Template name:',
-            'template.default': 'Default {type}',
             'template.builtIn': 'Built-in',
-            'template.custom': 'Custom',
-            'tpl.batten': 'Batten 40x20',
-            'tpl.plank': 'Plank 100x20',
-            'tpl.beam': 'Beam 60x40',
-            'tpl.shelfBoard': 'Shelf Board 300x18',
-            'tpl.dowel6': '6mm Dowel Pin',
-            'tpl.dowel8': '8mm Dowel Pin',
-            'tpl.dowelRod10': '10mm Dowel Rod',
-            'tpl.cornerBrace': 'Corner Brace',
-            'tpl.tableLeg': 'Table Leg 720mm',
-            'tpl.doorWedge': 'Door Wedge',
+            'template.custom': 'My Templates',
+            'add.section.shapes': 'Basic Shapes',
             'duplicate.suffix': 'Copy',
             'clearAll.confirm': 'Clear all pieces?',
             'csv.part': 'Part',
@@ -1365,10 +1371,10 @@ window.addEventListener('load', function() {
             'csv.cost': 'Cost',
             'csv.total': 'Total',
             'type.Board': 'Board',
-            'type.Dowel': 'Dowel',
+            'type.Dowel': 'Round Rod',
             'type.Wedge': 'Wedge',
             'type.L-Bracket': 'L-Bracket',
-            'type.Tapered Leg': 'Tapered Leg',
+            'type.Tapered Leg': 'Truncated Cone',
             'type.Tapered': 'Tapered',
             'type.Frustum Board': 'Frustum Board',
             'type.Pyramid Frustum': 'Pyramid Frustum',
@@ -1386,20 +1392,34 @@ window.addEventListener('load', function() {
             'panel.dim.gridX': 'Cols',
             'panel.dim.gridY': 'Rows',
             'type.Frame': 'Frame',
-            'tpl.windowFrame': 'Window 600×400 3×2',
-            'tpl.shoji': 'Shoji 900×1800 3×6',
             'asm.section': 'Assemblies',
             'asm.cancel': 'Cancel',
             'asm.confirm': 'Insert',
-            'asm.lantern': 'Japanese Lantern',
-            'asm.lantern.width': 'Width (mm)',
-            'asm.lantern.height': 'Height (mm)',
-            'asm.lantern.postSize': 'Post size (mm)',
-            'asm.lantern.roofHeight': 'Roof height (mm)',
-            'asm.lantern.overhang': 'Roof overhang (mm)',
-            'tpl.frustumBoard': 'Trapezoid Side 200/300×600',
-            'tpl.pyramidRoof': 'Pyramid Roof 100/40',
-            'tpl.pyramid': 'Pyramid 100→0',
+            'asm.error.min': '{name}: at least {min} mm',
+            'asm.error.range': '{name}: between {min} and {max} mm',
+            'asm.frame': 'Frame of Four Rails',
+            'asm.frame.width': 'Outer width (mm)',
+            'asm.frame.height': 'Outer height (mm)',
+            'asm.frame.railWidth': 'Rail width (mm)',
+            'asm.frame.thickness': 'Thickness (mm)',
+            'asm.frame.joint': 'Corner joint',
+            'asm.frame.joint.miter': 'Miter',
+            'asm.frame.joint.halfLap': 'Half lap',
+            'asm.frame.joint.dowel': 'Dowels',
+            'asm.frame.rail': 'Rail {n}',
+            'asm.frame.stile': 'Stile {n}',
+            'asm.dowel': 'Dowel {n}',
+            'asm.base': 'Leg-and-Apron Base',
+            'asm.base.width': 'Width (mm)',
+            'asm.base.depth': 'Depth (mm)',
+            'asm.base.height': 'Height (mm)',
+            'asm.base.legSize': 'Leg size (mm)',
+            'asm.base.apronHeight': 'Apron height (mm)',
+            'asm.base.apronThickness': 'Apron thickness (mm)',
+            'asm.base.apronInset': 'Apron set back (mm)',
+            'asm.base.leg': 'Leg {n}',
+            'asm.base.longApron': 'Long apron {n}',
+            'asm.base.endApron': 'End apron {n}',
             'lang.label': 'Language'
         },
         de: {
@@ -1744,19 +1764,9 @@ window.addEventListener('load', function() {
             'load.replace': 'Aktuelles Modell ersetzen?',
             'load.failed': 'Datei konnte nicht geladen werden: {msg}',
             'template.name': 'Vorlagenname:',
-            'template.default': 'Standard-{type}',
             'template.builtIn': 'Integriert',
-            'template.custom': 'Eigene',
-            'tpl.batten': 'Latte 40x20',
-            'tpl.plank': 'Planke 100x20',
-            'tpl.beam': 'Balken 60x40',
-            'tpl.shelfBoard': 'Regalbrett 300x18',
-            'tpl.dowel6': '6mm Dübel',
-            'tpl.dowel8': '8mm Dübel',
-            'tpl.dowelRod10': '10mm Dübelstab',
-            'tpl.cornerBrace': 'Eckwinkel',
-            'tpl.tableLeg': 'Tischbein 720mm',
-            'tpl.doorWedge': 'Türkeil',
+            'template.custom': 'Eigene Vorlagen',
+            'add.section.shapes': 'Grundformen',
             'duplicate.suffix': 'Kopie',
             'clearAll.confirm': 'Alle Teile löschen?',
             'csv.part': 'Teil',
@@ -1768,10 +1778,10 @@ window.addEventListener('load', function() {
             'csv.cost': 'Kosten',
             'csv.total': 'Gesamt',
             'type.Board': 'Brett',
-            'type.Dowel': 'Dübel',
+            'type.Dowel': 'Rundstab',
             'type.Wedge': 'Keil',
             'type.L-Bracket': 'L-Winkel',
-            'type.Tapered Leg': 'Konusbein',
+            'type.Tapered Leg': 'Kegelstumpf',
             'type.Tapered': 'Konus',
             'type.Frustum Board': 'Trapez-Brett',
             'type.Pyramid Frustum': 'Pyramidenstumpf',
@@ -1789,20 +1799,34 @@ window.addEventListener('load', function() {
             'panel.dim.gridX': 'Spalten',
             'panel.dim.gridY': 'Zeilen',
             'type.Frame': 'Rahmen',
-            'tpl.windowFrame': 'Fenster 600×400 3×2',
-            'tpl.shoji': 'Shoji 900×1800 3×6',
             'asm.section': 'Baugruppen',
             'asm.cancel': 'Abbrechen',
             'asm.confirm': 'Einfügen',
-            'asm.lantern': 'Japanische Laterne',
-            'asm.lantern.width': 'Breite (mm)',
-            'asm.lantern.height': 'Höhe (mm)',
-            'asm.lantern.postSize': 'Pfostengröße (mm)',
-            'asm.lantern.roofHeight': 'Dachhöhe (mm)',
-            'asm.lantern.overhang': 'Dachüberstand (mm)',
-            'tpl.frustumBoard': 'Trapez-Seite 200/300×600',
-            'tpl.pyramidRoof': 'Pyramidendach 100/40',
-            'tpl.pyramid': 'Pyramide 100→0',
+            'asm.error.min': '{name}: mindestens {min} mm',
+            'asm.error.range': '{name}: zwischen {min} und {max} mm',
+            'asm.frame': 'Rahmen aus 4 Leisten',
+            'asm.frame.width': 'Außenbreite (mm)',
+            'asm.frame.height': 'Außenhöhe (mm)',
+            'asm.frame.railWidth': 'Leistenbreite (mm)',
+            'asm.frame.thickness': 'Stärke (mm)',
+            'asm.frame.joint': 'Eckverbindung',
+            'asm.frame.joint.miter': 'Gehrung',
+            'asm.frame.joint.halfLap': 'Überblattung',
+            'asm.frame.joint.dowel': 'Dübel',
+            'asm.frame.rail': 'Querstück {n}',
+            'asm.frame.stile': 'Seitenstück {n}',
+            'asm.dowel': 'Dübel {n}',
+            'asm.base': 'Untergestell',
+            'asm.base.width': 'Breite (mm)',
+            'asm.base.depth': 'Tiefe (mm)',
+            'asm.base.height': 'Höhe (mm)',
+            'asm.base.legSize': 'Beinstärke (mm)',
+            'asm.base.apronHeight': 'Zargenhöhe (mm)',
+            'asm.base.apronThickness': 'Zargenstärke (mm)',
+            'asm.base.apronInset': 'Zargenrücksprung (mm)',
+            'asm.base.leg': 'Bein {n}',
+            'asm.base.longApron': 'Längszarge {n}',
+            'asm.base.endApron': 'Querzarge {n}',
             'lang.label': 'Sprache'
         }
     };
@@ -3531,6 +3555,8 @@ window.addEventListener('load', function() {
         pushUndo();
         var group = selectedGroup;
         var children = group.children.slice();
+        // Clear the selection tint while the parts are still children of the group
+        deselectGroup();
 
         children.forEach(function(m) {
             var worldPos = new THREE.Vector3();
@@ -3547,7 +3573,6 @@ window.addEventListener('load', function() {
         var idx = groups.indexOf(group);
         if (idx !== -1) groups.splice(idx, 1);
 
-        deselectGroup();
         selectPiece(null);
         updateGrid();
         updateObjectList();
@@ -5110,24 +5135,6 @@ window.addEventListener('load', function() {
     // Template Library
     // ============================================================
 
-    var builtInTemplates = [
-        { nameKey: 'tpl.batten',     type: 'Board',       w: 40,  h: 20, d: 2000, price: 2.00 },
-        { nameKey: 'tpl.plank',      type: 'Board',       w: 100, h: 20, d: 2000, price: 4.00 },
-        { nameKey: 'tpl.beam',       type: 'Board',       w: 60,  h: 40, d: 2000, price: 5.50 },
-        { nameKey: 'tpl.shelfBoard', type: 'Board',       w: 300, h: 18, d: 600,  price: 8.00 },
-        { nameKey: 'tpl.dowel6',     type: 'Dowel',       r: 3, h: 30,   price: 0.20, bought: true },
-        { nameKey: 'tpl.dowel8',     type: 'Dowel',       r: 4, h: 35,   price: 0.25, bought: true },
-        { nameKey: 'tpl.dowelRod10', type: 'Dowel',       r: 5, h: 300,  price: 1.50 },
-        { nameKey: 'tpl.cornerBrace',type: 'L-Bracket',   w: 50, h: 50, d: 20,   price: 2.00 },
-        { nameKey: 'tpl.tableLeg',   type: 'Tapered Leg', rTop: 20, rBottom: 30, h: 720, price: 12.00, bought: true },
-        { nameKey: 'tpl.doorWedge',  type: 'Wedge',       w: 80, h: 30, d: 40,   price: 1.00 },
-        { nameKey: 'tpl.frustumBoard', type: 'Frustum Board', wTop: 200, wBottom: 300, h: 600, d: 18, price: 9.00 },
-        { nameKey: 'tpl.pyramidRoof', type: 'Pyramid Frustum', wTop: 40, dTop: 40, wBottom: 100, dBottom: 100, h: 60, price: 5.00 },
-        { nameKey: 'tpl.pyramid',     type: 'Pyramid Frustum', wTop: 0,  dTop: 0,  wBottom: 100, dBottom: 100, h: 80, price: 4.00 },
-        { nameKey: 'tpl.windowFrame', type: 'Frame', wOuter: 600,  hOuter: 400,  dOuter: 30, frameThickness: 30, barThickness: 12, gridX: 3, gridY: 2, price: 18.00 },
-        { nameKey: 'tpl.shoji',       type: 'Frame', wOuter: 900,  hOuter: 1800, dOuter: 30, frameThickness: 35, barThickness: 10, gridX: 3, gridY: 6, price: 45.00 }
-    ];
-
     // Build a fresh mesh from a piece spec ({type, dims}). Mirrors restoreScene's makeMeshFromSpec
     // but is reusable from assemblies, which need to spawn many pieces in one operation.
     function pieceFromSpec(spec) {
@@ -5143,129 +5150,279 @@ window.addEventListener('load', function() {
     }
 
     // Assembly templates: parameterised compositions that spawn N pieces and group them.
-    // Each entry: { key, nameKey, params: [{name, labelKey, default, min?, max?, step?}], build: (p) => [pieceSpec] }.
+    // Each entry:
+    //   { key, nameKey,
+    //     params: [ { name, labelKey, default, min, max, step? }        a number in mm
+    //             | { name, labelKey, default, options: [{ value, labelKey }] } ],   a choice
+    //     validate?: (p) => message | null,   p already within min/max; build messages with
+    //                                         assemblyMinError() so they come out translated
+    //     dims?: (p) => text,                 shown beside the entry in the add menu
+    //     build: (p) => [pieceSpec] }
     // A pieceSpec is the piece factory args plus position/rotation/label, e.g.
-    //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, label?, cuts? }.
+    //   { type: 'Board', w, h, d, px, py, pz, rx?, ry?, rz?, labelKey?, labelVars?, bought?, cuts? }.
+    // labelKey (with labelVars for t()) names the part in the current language when it is
+    // inserted; a plain label is taken as it is.
     // `cuts` lists tool specs in the piece's own frame ({ type, dims, px, py, pz, rx?, ry?, rz? });
     // addAssembly() subtracts them and records them as target-local csgOps, like Cut Joint does.
-    var builtInAssemblies = [
-        {
-            key: 'lantern',
-            nameKey: 'asm.lantern',
-            params: [
-                { name: 'width',       labelKey: 'asm.lantern.width',     default: 240, min: 80,  max: 1000 },
-                { name: 'height',      labelKey: 'asm.lantern.height',    default: 360, min: 100, max: 2000 },
-                { name: 'postSize',    labelKey: 'asm.lantern.postSize',  default: 30,  min: 10,  max: 80 },
-                { name: 'roofHeight',  labelKey: 'asm.lantern.roofHeight',default: 120, min: 20,  max: 500 },
-                { name: 'roofOverhang',labelKey: 'asm.lantern.overhang',  default: 40,  min: 0,   max: 200 }
-            ],
-            // The parts hold together without glue. Assembly order: floor first, posts pushed onto
-            // its corners diagonally, panels dropped into the post grooves from above, roof last.
-            build: function(p) {
-                var W = p.width, H = p.height, S = p.postSize, RH = p.roofHeight, RO = p.roofOverhang;
-                // Post centerline, measured from the middle
-                var inset = W / 2 - S / 2;
-                // Tools reach this far past the surface they open, so no tool face lies on a part face
-                var E = 0.5;
-                // Floor: its corners sit in closed housings in the posts' inner quarters
-                var floorT = S * 0.5;
-                var floorY = S * 0.25;
-                // Panels: their outer stiles run in grooves along the posts' inner faces. The grooves
-                // stay shallower than the tenon shoulder (S/4), so they can run out at the top and
-                // the panels can be dropped in from above.
-                var panelD = Math.max(6, S * 0.3);
-                var groove = S * 0.2;
-                var panelY = S;
-                // Roof: a centered tenon on every post head sits in a blind hole in the roof
-                var tenon = S * 0.5;
-                var tenonH = S / 3;
-                var shoulderY = H - tenonH;
-                var specs = [];
-                // Post cuts in the frame of the post at the +X/+Z corner, whose inner faces look
-                // to -X and -Z. The other posts are the same part turned into their corner, so
-                // all four stay identical and share one row on the workshop sheet.
-                // Housing for the floor corner, in the quarter of the post that faces the middle
-                var postCuts = [{
-                    type: 'Board', w: S/2 + E, h: floorT, d: S/2 + E,
-                    px: -(S/4 + E/2), py: floorY + floorT/2 - H/2, pz: -(S/4 + E/2)
-                }];
-                // Grooves on both inner faces, from the bottom of the panels out through the top
-                var grooveH = H - panelY + E;
-                var grooveY = panelY + grooveH/2 - H/2;
-                var grooveOff = S/2 - groove/2 + E/2;
-                postCuts.push({ type: 'Board', w: groove + E, h: grooveH, d: panelD, px: -grooveOff, py: grooveY, pz: 0 });
-                postCuts.push({ type: 'Board', w: panelD, h: grooveH, d: groove + E, px: 0, py: grooveY, pz: -grooveOff });
-                // Tenon: cut the shoulder away on all four sides of the post head
-                var band = (S - tenon) / 2;
-                var bandOff = tenon/2 + (band + E)/2;
-                var bandY = H/2 - tenonH/2 + E/2;
-                [-1, 1].forEach(function(s) {
-                    postCuts.push({ type: 'Board', w: S + 2*E, h: tenonH + E, d: band + E, px: 0, py: bandY, pz: s * bandOff });
-                    postCuts.push({ type: 'Board', w: band + E, h: tenonH + E, d: S + 2*E, px: s * bandOff, py: bandY, pz: 0 });
-                });
-                // 4 corner posts: Boards with w = d = S standing upright (h = H), each turned so
-                // its inner faces look to the middle
-                var corners = [
-                    { sx: -1, sz: -1, ry: Math.PI },
-                    { sx:  1, sz: -1, ry: Math.PI/2 },
-                    { sx:  1, sz:  1, ry: 0 },
-                    { sx: -1, sz:  1, ry: -Math.PI/2 }
-                ];
-                corners.forEach(function(c, i) {
-                    specs.push({
-                        type: 'Board', w: S, h: H, d: S,
-                        px: c.sx*inset, py: H/2, pz: c.sz*inset, ry: c.ry,
-                        label: 'Post ' + (i+1),
-                        cuts: postCuts
-                    });
-                });
-                // 4 side panels (Frame primitives), one per face, reaching into the grooves
-                var panelW = W - 2*S + 2*groove;
-                var panelH = H - 2*S;
-                var fr = Math.max(8, S * 0.6);
-                var bar = Math.max(4, S * 0.35);
-                var faces = [
-                    { rot: 0,            px: 0,           pz:  inset },
-                    { rot: Math.PI,      px: 0,           pz: -inset },
-                    { rot:  Math.PI/2,   px: -inset,      pz: 0 },
-                    { rot: -Math.PI/2,   px:  inset,      pz: 0 }
-                ];
-                faces.forEach(function(f, i) {
-                    specs.push({
-                        type: 'Frame',
-                        wOuter: panelW, hOuter: panelH, dOuter: panelD,
-                        frameThickness: fr, barThickness: bar, gridX: 3, gridY: 4,
-                        px: f.px, py: panelY + panelH/2, pz: f.pz, ry: f.rot,
-                        label: 'Side ' + (i+1)
-                    });
-                });
-                // Floor: reaches to the post centerlines, so each corner fills one housing
-                specs.push({
-                    type: 'Board', w: W - S, h: floorT, d: W - S,
-                    px: 0, py: floorY + floorT/2, pz: 0,
-                    label: 'Floor'
-                });
-                // Roof: a pyramid frustum resting on the post shoulders, with overhang and a blind
-                // hole over every tenon
-                var roofCuts = corners.map(function(c) {
-                    return {
-                        type: 'Board', w: tenon, h: tenonH + E, d: tenon,
-                        px: c.sx*inset, py: -RH/2 + (tenonH - E)/2, pz: c.sz*inset
-                    };
-                });
-                specs.push({
-                    type: 'Pyramid Frustum',
-                    wTop: S * 1.5, dTop: S * 1.5,
-                    wBottom: W + 2*RO, dBottom: W + 2*RO,
-                    h: RH,
-                    px: 0, py: shoulderY + RH/2, pz: 0,
-                    label: 'Roof',
-                    cuts: roofCuts
-                });
+    // Only building blocks belong here, not finished objects: those go to examples/. The add menu
+    // shows the section only when this list has entries.
+    var builtInAssemblies = [];
+
+    // Wooden dowel pin for a part of thickness t (the pin runs in its middle): at least 3 mm of
+    // wood is left on either side of the hole, and the length is the usual one for that diameter
+    function assemblyDowel(t) {
+        if (t >= 30) return { dia: 10, len: 40 };
+        if (t >= 20) return { dia: 8, len: 40 };
+        return { dia: 6, len: 30 };
+    }
+
+    // Frame of four rails, standing upright in the XY plane on the floor, the face towards +Z:
+    // a picture or mirror frame, a door or a table-top frame. Every member is a Board running
+    // along its own X, R wide (its h) and T thick (its d). Rails (top, bottom) and stiles (left,
+    // right) are each one part turned into place, so they share a row on the workshop sheet.
+    //   miter:   all four mitered 45° at both ends, outer edge = the outer size, glued
+    //   halfLap: rails over the full width, stiles over the full height; at every corner the
+    //            rail loses its front half and the stile its back half over the rail width
+    //   dowel:   stiles over the full height, rails between them, with dowel pins (bought) in
+    //            blind holes; two per corner where the rail is wide enough
+    builtInAssemblies.push({
+        key: 'frame',
+        nameKey: 'asm.frame',
+        params: [
+            { name: 'width',     labelKey: 'asm.frame.width',     default: 400, min: 60, max: 3000 },
+            { name: 'height',    labelKey: 'asm.frame.height',    default: 300, min: 60, max: 3000 },
+            { name: 'railWidth', labelKey: 'asm.frame.railWidth', default: 40,  min: 15, max: 300 },
+            { name: 'thickness', labelKey: 'asm.frame.thickness', default: 20,  min: 12, max: 100 },
+            { name: 'joint', labelKey: 'asm.frame.joint', default: 'miter', options: [
+                { value: 'miter',   labelKey: 'asm.frame.joint.miter' },
+                { value: 'halfLap', labelKey: 'asm.frame.joint.halfLap' },
+                { value: 'dowel',   labelKey: 'asm.frame.joint.dowel' }
+            ] }
+        ],
+        // Called as asm.validate(p), so this is the assembly
+        validate: function(p) {
+            if (p.joint === 'dowel') {
+                // The hole in the stile stops at least 6 mm short of its outer edge
+                var minRail = assemblyDowel(p.thickness).len / 2 + 1 + 6;
+                if (p.railWidth < minRail) return assemblyMinError(this, 'railWidth', minRail);
+            }
+            // An opening of at least 20 mm
+            var minSize = 2 * p.railWidth + 20;
+            if (p.width < minSize) return assemblyMinError(this, 'width', minSize);
+            if (p.height < minSize) return assemblyMinError(this, 'height', minSize);
+            return null;
+        },
+        dims: function(p) { return formatMm(p.width) + '×' + formatMm(p.height); },
+        build: function(p) {
+            var W = p.width, H = p.height, R = p.railWidth, T = p.thickness;
+            // Tools reach this far past the surface they open, so no tool face lies on a part face
+            var E = 0.5;
+            var specs = [];
+            var stileX = W / 2 - R / 2;
+            function member(key, n, w, extra) {
+                return Object.assign({ type: 'Board', w: w, h: R, d: T, labelKey: key, labelVars: { n: n } }, extra);
+            }
+            if (p.joint === 'miter') {
+                // 45° at both ends: the bottom edge is w long, the top edge w − 2R. The outer
+                // edge of every member is its bottom, turned outwards.
+                var miter = { angleStart: 45, angleEnd: 45 };
+                specs.push(member('asm.frame.rail', 1, W, Object.assign({ px: 0, py: H - R / 2, pz: 0, rz: Math.PI }, miter)));
+                specs.push(member('asm.frame.rail', 2, W, Object.assign({ px: 0, py: R / 2, pz: 0 }, miter)));
+                specs.push(member('asm.frame.stile', 1, H, Object.assign({ px: -stileX, py: H / 2, pz: 0, rz: -Math.PI / 2 }, miter)));
+                specs.push(member('asm.frame.stile', 2, H, Object.assign({ px: stileX, py: H / 2, pz: 0, rz: Math.PI / 2 }, miter)));
                 return specs;
             }
+            if (p.joint === 'halfLap') {
+                // Half the thickness off over the rail width at both ends: the front half (+Z)
+                // of the rails, the back half of the stiles. Turning about Z keeps Z, so the
+                // cuts stay on the same side for both parts of a kind.
+                var laps = function(len, sign) {
+                    return [-1, 1].map(function(s) {
+                        return {
+                            type: 'Board', w: R + E, h: R + 2 * E, d: T / 2 + E,
+                            px: s * (len / 2 - R / 2 + E / 2), py: 0, pz: sign * (T / 4 + E / 2)
+                        };
+                    });
+                };
+                var railLaps = laps(W, 1);
+                var stileLaps = laps(H, -1);
+                specs.push(member('asm.frame.rail', 1, W, { px: 0, py: H - R / 2, pz: 0, cuts: railLaps }));
+                specs.push(member('asm.frame.rail', 2, W, { px: 0, py: R / 2, pz: 0, rz: Math.PI, cuts: railLaps }));
+                specs.push(member('asm.frame.stile', 1, H, { px: -stileX, py: H / 2, pz: 0, rz: Math.PI / 2, cuts: stileLaps }));
+                specs.push(member('asm.frame.stile', 2, H, { px: stileX, py: H / 2, pz: 0, rz: -Math.PI / 2, cuts: stileLaps }));
+                return specs;
+            }
+            // Dowels: rails between the stiles, the joint plane at x = ±(W/2 − R)
+            var dw = assemblyDowel(T);
+            var railLen = W - 2 * R;
+            // Hole depth on either side of the joint: half a dowel and 1 mm for glue
+            var depth = dw.len / 2 + 1;
+            // Two pins across the rail where they keep a diameter of wood to the edges and
+            // two between them; the set is symmetric, so turned parts keep the same holes
+            var offsets = R >= 4 * dw.dia ? [-R / 4, R / 4] : [0];
+            var railHoles = [];
+            var stileHoles = [];
+            [-1, 1].forEach(function(s) {
+                offsets.forEach(function(o) {
+                    // Into the end of the rail, along its X
+                    railHoles.push({
+                        type: 'Dowel', r: dw.dia / 2, h: depth + E,
+                        px: s * (railLen / 2 - depth / 2 + E / 2), py: o, pz: 0, rz: Math.PI / 2
+                    });
+                    // Into the inner edge of the stile (its −Y, turned towards the middle),
+                    // across the rail at that end
+                    stileHoles.push({
+                        type: 'Dowel', r: dw.dia / 2, h: depth + E,
+                        px: s * (H / 2 - R / 2) + o, py: -R / 2 + depth / 2 - E / 2, pz: 0
+                    });
+                });
+            });
+            specs.push(member('asm.frame.rail', 1, railLen, { px: 0, py: H - R / 2, pz: 0, cuts: railHoles }));
+            specs.push(member('asm.frame.rail', 2, railLen, { px: 0, py: R / 2, pz: 0, rz: Math.PI, cuts: railHoles }));
+            specs.push(member('asm.frame.stile', 1, H, { px: -stileX, py: H / 2, pz: 0, rz: Math.PI / 2, cuts: stileHoles }));
+            specs.push(member('asm.frame.stile', 2, H, { px: stileX, py: H / 2, pz: 0, rz: -Math.PI / 2, cuts: stileHoles }));
+            var n = 0;
+            [-1, 1].forEach(function(s) {
+                [R / 2, H - R / 2].forEach(function(y) {
+                    offsets.forEach(function(o) {
+                        specs.push({
+                            type: 'Dowel', r: dw.dia / 2, h: dw.len, bought: true,
+                            px: s * (W / 2 - R), py: y + o, pz: 0, rz: Math.PI / 2,
+                            labelKey: 'asm.dowel', labelVars: { n: ++n }
+                        });
+                    });
+                });
+            });
+            return specs;
         }
-    ];
+    });
+
+    // Leg-and-apron base, standing on the floor and centered: four square legs at the corners
+    // and four aprons between them, flush with the top of the legs and set back from their outer
+    // faces, all joined with dowel pins (bought) in blind holes, two per joint where the apron
+    // is high enough. Width runs along X, depth along Z. The top it carries is not part of it.
+    // The legs are one part turned into their corners, like the lantern's posts: the holes are
+    // given for the leg at +X/+Z, whose inner faces look to −X and −Z, and on both faces they sit
+    // the same distance from the outer side, so every leg is the same. Long aprons (along X) and
+    // end aprons (along Z) are each one part as well.
+    builtInAssemblies.push({
+        key: 'base',
+        nameKey: 'asm.base',
+        params: [
+            { name: 'width',          labelKey: 'asm.base.width',          default: 600, min: 150, max: 3000 },
+            { name: 'depth',          labelKey: 'asm.base.depth',          default: 400, min: 150, max: 3000 },
+            { name: 'height',         labelKey: 'asm.base.height',         default: 450, min: 100, max: 1500 },
+            { name: 'legSize',        labelKey: 'asm.base.legSize',        default: 45,  min: 20,  max: 150 },
+            { name: 'apronHeight',    labelKey: 'asm.base.apronHeight',    default: 80,  min: 30,  max: 400 },
+            { name: 'apronThickness', labelKey: 'asm.base.apronThickness', default: 20,  min: 12,  max: 60 },
+            { name: 'apronInset',     labelKey: 'asm.base.apronInset',     default: 5,   min: 0,   max: 50 }
+        ],
+        // Called as asm.validate(p), so this is the assembly
+        validate: function(p) {
+            var dw = assemblyDowel(p.apronThickness);
+            var depth = dw.len / 2 + 1;
+            // The holes from the two inner faces of a leg must not meet: each stops a radius short
+            // of the other's line, which also keeps the apron within the leg
+            var minLeg = depth + dw.dia / 2 + p.apronInset + p.apronThickness / 2;
+            if (p.legSize < minLeg) return assemblyMinError(this, 'legSize', minLeg);
+            // An apron long enough for a hole at either end and 10 mm between them
+            var minSide = 2 * p.legSize + 2 * depth + 10;
+            if (p.width < minSide) return assemblyMinError(this, 'width', minSide);
+            if (p.depth < minSide) return assemblyMinError(this, 'depth', minSide);
+            if (p.height < p.apronHeight + 20) return assemblyMinError(this, 'height', p.apronHeight + 20);
+            return null;
+        },
+        dims: function(p) { return formatMm(p.width) + '×' + formatMm(p.depth) + '×' + formatMm(p.height); },
+        build: function(p) {
+            var W = p.width, D = p.depth, H = p.height, S = p.legSize;
+            var A = p.apronHeight, T = p.apronThickness, I = p.apronInset;
+            // Tools reach this far past the surface they open, so no tool face lies on a part face
+            var E = 0.5;
+            var dw = assemblyDowel(T);
+            var r = dw.dia / 2;
+            // Hole depth on either side of a joint: half a dowel and 1 mm for glue
+            var depth = dw.len / 2 + 1;
+            // Pins up the apron, symmetric about its middle so turned parts keep the same holes
+            var offsets = A >= 4 * dw.dia ? [-A / 4, A / 4] : [0];
+            // Middle of the aprons: height, and distance from the outer face of the legs
+            var apronY = H - A / 2;
+            var apronOut = I + T / 2;
+            // The same from the middle of a leg, towards its outer side
+            var side = S / 2 - apronOut;
+            var specs = [];
+
+            var legHoles = [];
+            offsets.forEach(function(o) {
+                var y = apronY + o - H / 2;
+                // Into the −X face, along X, for the apron that runs along X at this corner
+                legHoles.push({ type: 'Dowel', r: r, h: depth + E, px: -S / 2 + depth / 2 - E / 2, py: y, pz: side, rz: Math.PI / 2 });
+                // Into the −Z face, along Z
+                legHoles.push({ type: 'Dowel', r: r, h: depth + E, px: side, py: y, pz: -S / 2 + depth / 2 - E / 2, rx: Math.PI / 2 });
+            });
+            var corners = [
+                { sx: -1, sz: -1, ry: Math.PI },
+                { sx:  1, sz: -1, ry: Math.PI / 2 },
+                { sx:  1, sz:  1, ry: 0 },
+                { sx: -1, sz:  1, ry: -Math.PI / 2 }
+            ];
+            corners.forEach(function(c, i) {
+                specs.push({
+                    type: 'Board', w: S, h: H, d: S,
+                    px: c.sx * (W / 2 - S / 2), py: H / 2, pz: c.sz * (D / 2 - S / 2), ry: c.ry,
+                    labelKey: 'asm.base.leg', labelVars: { n: i + 1 }, cuts: legHoles
+                });
+            });
+
+            // Into both ends of an apron, along its X
+            function apronHoles(len) {
+                var holes = [];
+                [-1, 1].forEach(function(s) {
+                    offsets.forEach(function(o) {
+                        holes.push({ type: 'Dowel', r: r, h: depth + E, px: s * (len / 2 - depth / 2 + E / 2), py: o, pz: 0, rz: Math.PI / 2 });
+                    });
+                });
+                return holes;
+            }
+            var longLen = W - 2 * S;
+            var endLen = D - 2 * S;
+            var longHoles = apronHoles(longLen);
+            var endHoles = apronHoles(endLen);
+            [1, -1].forEach(function(s, i) {
+                specs.push({
+                    type: 'Board', w: longLen, h: A, d: T,
+                    px: 0, py: apronY, pz: s * (D / 2 - apronOut), ry: s > 0 ? 0 : Math.PI,
+                    labelKey: 'asm.base.longApron', labelVars: { n: i + 1 }, cuts: longHoles
+                });
+            });
+            [1, -1].forEach(function(s, i) {
+                specs.push({
+                    type: 'Board', w: endLen, h: A, d: T,
+                    px: s * (W / 2 - apronOut), py: apronY, pz: 0, ry: s > 0 ? Math.PI / 2 : -Math.PI / 2,
+                    labelKey: 'asm.base.endApron', labelVars: { n: i + 1 }, cuts: endHoles
+                });
+            });
+
+            // The pins, centered on the joint planes, the inner faces of the legs
+            var n = 0;
+            [-1, 1].forEach(function(sx) {
+                [-1, 1].forEach(function(sz) {
+                    offsets.forEach(function(o) {
+                        specs.push({
+                            type: 'Dowel', r: r, h: dw.len, bought: true,
+                            px: sx * (W / 2 - S), py: apronY + o, pz: sz * (D / 2 - apronOut), rz: Math.PI / 2,
+                            labelKey: 'asm.dowel', labelVars: { n: ++n }
+                        });
+                        specs.push({
+                            type: 'Dowel', r: r, h: dw.len, bought: true,
+                            px: sx * (W / 2 - apronOut), py: apronY + o, pz: sz * (D / 2 - S), rx: Math.PI / 2,
+                            labelKey: 'asm.dowel', labelVars: { n: ++n }
+                        });
+                    });
+                });
+            });
+            return specs;
+        }
+    });
 
     // Subtract a tool given in the target's own frame and record it as a target-local csgOp,
     // so Save → Reload replays it. The tool mesh is transient.
@@ -5300,20 +5457,63 @@ window.addEventListener('load', function() {
         }
     }
 
-    // Spawn an assembly: builds all pieces, places them, and reparents into a single Group.
-    // Params object is validated against the assembly's param schema (numbers clamped to [min,max]).
-    function addAssembly(asm, rawParams) {
-        // Clamp/validate params
+    // Parameters from raw input (strings from the dialog, or anything from a caller): numbers
+    // clamped to [min, max] with the default for what does not parse, choices kept to their
+    // options with the default for anything else.
+    function normalizeAssemblyParams(asm, rawParams) {
+        var raw = rawParams || {};
         var params = {};
         asm.params.forEach(function(pd) {
-            var v = parseFloat(rawParams[pd.name]);
+            if (pd.options) {
+                var ok = pd.options.some(function(o) { return o.value === raw[pd.name]; });
+                params[pd.name] = ok ? raw[pd.name] : pd.default;
+                return;
+            }
+            var v = parseFloat(raw[pd.name]);
             if (isNaN(v)) v = pd.default;
             if (pd.min !== undefined) v = Math.max(pd.min, v);
             if (pd.max !== undefined) v = Math.min(pd.max, v);
             params[pd.name] = v;
         });
+        return params;
+    }
+
+    function assemblyParamDef(asm, name) {
+        for (var i = 0; i < asm.params.length; i++) {
+            if (asm.params[i].name === name) return asm.params[i];
+        }
+        return null;
+    }
+
+    // "Post size must be at least 40 mm.": for validate(), naming the parameter by its label
+    function assemblyMinError(asm, name, min) {
+        var pd = assemblyParamDef(asm, name);
+        return t('asm.error.min', { name: pd ? t(pd.labelKey) : name, min: formatMm(min) });
+    }
+
+    // What is wrong with these parameters, or null. Numbers outside their range are an error
+    // here rather than clamped, so the dialog can say so instead of inserting something else.
+    function assemblyParamsError(asm, rawParams) {
+        var raw = rawParams || {};
+        for (var i = 0; i < asm.params.length; i++) {
+            var pd = asm.params[i];
+            if (pd.options) continue;
+            var v = parseFloat(raw[pd.name]);
+            if (isNaN(v) || (pd.min !== undefined && v < pd.min) || (pd.max !== undefined && v > pd.max)) {
+                return t('asm.error.range', { name: t(pd.labelKey), min: formatMm(pd.min), max: formatMm(pd.max) });
+            }
+        }
+        return asm.validate ? asm.validate(normalizeAssemblyParams(asm, raw)) : null;
+    }
+
+    // Spawn an assembly: builds all pieces, places them, and reparents into a single Group.
+    // Numbers are clamped to [min, max]; parameters that fail the assembly's validate() insert
+    // nothing. Returns whether it inserted anything.
+    function addAssembly(asm, rawParams) {
+        var params = normalizeAssemblyParams(asm, rawParams);
+        if (asm.validate && asm.validate(params)) return false;
         var specs = asm.build(params);
-        if (!specs || !specs.length) return;
+        if (!specs || !specs.length) return false;
         pushUndo();
 
         var meshes = [];
@@ -5322,7 +5522,9 @@ window.addEventListener('load', function() {
             if (!mesh) return;
             mesh.position.set(spec.px || 0, spec.py || 0, spec.pz || 0);
             mesh.rotation.set(spec.rx || 0, spec.ry || 0, spec.rz || 0);
-            if (spec.label) mesh.userData.label = spec.label;
+            if (spec.labelKey) mesh.userData.label = t(spec.labelKey, spec.labelVars);
+            else if (spec.label) mesh.userData.label = spec.label;
+            if (spec.bought) mesh.userData.bought = true;
             if (spec.cuts && spec.cuts.length) {
                 spec.cuts.forEach(function(cut) { cutLocalTool(mesh, cut); });
                 applyPieceColors(mesh);
@@ -5357,60 +5559,86 @@ window.addEventListener('load', function() {
             selectPiece(meshes[0]);
         }
         updateGrid();
+        return true;
     }
 
-    // Modal for entering assembly parameters before spawning.
-    function openAssemblyParamsModal(asm) {
-        var existing = document.getElementById('asm-modal');
-        if (existing) existing.remove();
-        var modal = document.createElement('div');
-        modal.id = 'asm-modal';
-        modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:300; display:flex; align-items:center; justify-content:center;';
-        var box = document.createElement('div');
-        box.style.cssText = 'background:var(--surface,#fff); padding:20px; border-radius:8px; min-width:320px; box-shadow:var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.2));';
-        var title = document.createElement('h3');
-        title.textContent = t(asm.nameKey);
-        title.style.cssText = 'margin:0 0 12px;';
-        box.appendChild(title);
-        var inputs = {};
+    // The assembly the parameter dialog is open for, or null
+    var asmModalAssembly = null;
+
+    // Fill the parameter dialog for asm. values keeps what was typed, so a change of language
+    // can redraw it without losing the input.
+    function renderAssemblyModal(asm, values) {
+        document.getElementById('asm-title').textContent = t(asm.nameKey);
+        var fields = document.getElementById('asm-fields');
+        fields.textContent = '';
         asm.params.forEach(function(pd) {
-            var row = document.createElement('div');
-            row.style.cssText = 'display:flex; align-items:center; gap:8px; margin-bottom:8px;';
             var lbl = document.createElement('label');
             lbl.textContent = t(pd.labelKey);
-            lbl.style.cssText = 'flex:1; font-size:13px;';
-            var inp = document.createElement('input');
-            inp.type = 'number';
-            inp.value = pd.default;
-            if (pd.min !== undefined) inp.min = pd.min;
-            if (pd.max !== undefined) inp.max = pd.max;
-            inp.step = pd.step || 1;
-            inp.style.cssText = 'width:100px; padding:4px 6px;';
-            inputs[pd.name] = inp;
-            row.appendChild(lbl);
-            row.appendChild(inp);
-            box.appendChild(row);
+            var input;
+            if (pd.options) {
+                input = document.createElement('select');
+                pd.options.forEach(function(o) {
+                    var opt = document.createElement('option');
+                    opt.value = o.value;
+                    opt.textContent = t(o.labelKey);
+                    input.appendChild(opt);
+                });
+            } else {
+                input = document.createElement('input');
+                input.type = 'number';
+                if (pd.min !== undefined) input.min = pd.min;
+                if (pd.max !== undefined) input.max = pd.max;
+                input.step = pd.step || 1;
+            }
+            input.id = 'asm-param-' + pd.name;
+            input.dataset.param = pd.name;
+            input.value = values && values[pd.name] !== undefined ? values[pd.name] : pd.default;
+            lbl.htmlFor = input.id;
+            input.addEventListener('input', updateAssemblyModalError);
+            input.addEventListener('change', updateAssemblyModalError);
+            fields.appendChild(lbl);
+            fields.appendChild(input);
         });
-        var actions = document.createElement('div');
-        actions.style.cssText = 'display:flex; justify-content:flex-end; gap:8px; margin-top:12px;';
-        var cancel = document.createElement('button');
-        cancel.textContent = t('asm.cancel');
-        cancel.addEventListener('click', function() { modal.remove(); });
-        var ok = document.createElement('button');
-        ok.textContent = t('asm.confirm');
-        ok.style.cssText = 'background:var(--accent,#3b82f6); color:#fff;';
-        ok.addEventListener('click', function() {
-            var raw = {};
-            asm.params.forEach(function(pd) { raw[pd.name] = inputs[pd.name].value; });
-            modal.remove();
-            addAssembly(asm, raw);
-        });
-        actions.appendChild(cancel);
-        actions.appendChild(ok);
-        box.appendChild(actions);
-        modal.appendChild(box);
-        modal.addEventListener('click', function(e) { if (e.target === modal) modal.remove(); });
-        document.body.appendChild(modal);
+        updateAssemblyModalError();
+    }
+
+    function assemblyModalValues() {
+        var raw = {};
+        var inputs = document.querySelectorAll('#asm-fields [data-param]');
+        for (var i = 0; i < inputs.length; i++) raw[inputs[i].dataset.param] = inputs[i].value;
+        return raw;
+    }
+
+    // Show what is wrong with the typed parameters and keep Insert disabled until it is fixed
+    function updateAssemblyModalError() {
+        if (!asmModalAssembly) return;
+        var error = assemblyParamsError(asmModalAssembly, assemblyModalValues());
+        var box = document.getElementById('asm-error');
+        box.textContent = error || '';
+        box.style.display = error ? '' : 'none';
+        document.getElementById('asm-confirm').disabled = !!error;
+    }
+
+    function openAssemblyParamsModal(asm) {
+        asmModalAssembly = asm;
+        renderAssemblyModal(asm, null);
+        document.getElementById('asm-modal').classList.add('open');
+        var first = document.querySelector('#asm-fields [data-param]');
+        if (first) first.focus();
+    }
+
+    function closeAssemblyModal() {
+        asmModalAssembly = null;
+        document.getElementById('asm-modal').classList.remove('open');
+    }
+
+    function confirmAssemblyModal() {
+        var asm = asmModalAssembly;
+        if (!asm) return;
+        var raw = assemblyModalValues();
+        if (assemblyParamsError(asm, raw)) return;
+        closeAssemblyModal();
+        addAssembly(asm, raw);
     }
 
     function loadCustomTemplates() {
@@ -11186,7 +11414,12 @@ window.addEventListener('load', function() {
     // Toolbar Button Handlers
     // ============================================================
 
+    // Every shape type the file format knows: model files name them, and loading rebuilds each
+    // piece from its type and dimensions, so a type stays here as long as files may contain it.
     var ADD_TYPES = ['Board', 'Frustum Board', 'Pyramid Frustum', 'Frame', 'Dowel', 'Wedge', 'L-Bracket', 'Tapered Leg'];
+    // The shapes the add menu offers. Frustum Board (a board with miters at both ends gives the
+    // same shape) and L-Bracket (wood is not built as one solid L) are left out of it.
+    var MENU_TYPES = ['Board', 'Dowel', 'Tapered Leg', 'Wedge', 'Frame', 'Pyramid Frustum'];
 
     function closeAllDropdowns() {
         var drops = document.querySelectorAll('.add-dropdown.open, .menu-dropdown.open');
@@ -11253,10 +11486,10 @@ window.addEventListener('load', function() {
         var menu = document.querySelector('#add-dropdown .add-menu');
         if (!menu) return;
         menu.innerHTML = '';
-        var customAll = loadCustomTemplates();
-
-        ADD_TYPES.forEach(function(type, ti) {
-            if (ti > 0) {
+        // Sections: basic shapes, assemblies, the user's own templates. Empty sections are left out.
+        function addSection(label, items) {
+            if (!items.length) return;
+            if (menu.childNodes.length) {
                 var sep = document.createElement('div');
                 sep.className = 'add-menu-sep';
                 menu.appendChild(sep);
@@ -11265,56 +11498,31 @@ window.addEventListener('load', function() {
             section.className = 'add-mega-section';
             var lbl = document.createElement('div');
             lbl.className = 'add-mega-section-label';
-            lbl.textContent = typeName(type);
+            lbl.textContent = label;
             section.appendChild(lbl);
-
-            section.appendChild(makeAddMenuItem(
-                t('template.default', { type: typeName(type) }),
+            items.forEach(function(item) { section.appendChild(item); });
+            menu.appendChild(section);
+        }
+        addSection(t('add.section.shapes'), MENU_TYPES.map(function(type) {
+            return makeAddMenuItem(
+                typeName(type),
                 templateDimsText(getDefaultDims(type)),
                 function() { addPiece(makeDefaultForType(type)); }
-            ));
-
-            builtInTemplates.filter(function(tpl) { return tpl.type === type; }).forEach(function(tpl) {
-                section.appendChild(makeAddMenuItem(
-                    (tpl.nameKey ? t(tpl.nameKey) : tpl.name),
-                    templateDimsText(tpl),
-                    function() { addFromTemplate(tpl); }
-                ));
-            });
-
-            customAll.forEach(function(tpl, idx) {
-                if (tpl.type !== type) return;
-                section.appendChild(makeAddMenuItem(
-                    tpl.name,
-                    templateDimsText(tpl),
-                    function() { addFromTemplate(tpl); },
-                    function() { deleteCustomTemplate(idx); buildAddMegaMenu(); }
-                ));
-            });
-
-            menu.appendChild(section);
-        });
-
-        // Assembly section: parameterised compositions that spawn a Group of pieces.
-        if (builtInAssemblies.length) {
-            var sep2 = document.createElement('div');
-            sep2.className = 'add-menu-sep';
-            menu.appendChild(sep2);
-            var asmSection = document.createElement('div');
-            asmSection.className = 'add-mega-section';
-            var asmLbl = document.createElement('div');
-            asmLbl.className = 'add-mega-section-label';
-            asmLbl.textContent = t('asm.section');
-            asmSection.appendChild(asmLbl);
-            builtInAssemblies.forEach(function(asm) {
-                asmSection.appendChild(makeAddMenuItem(
-                    t(asm.nameKey),
-                    '',
-                    function() { openAssemblyParamsModal(asm); }
-                ));
-            });
-            menu.appendChild(asmSection);
-        }
+            );
+        }));
+        // Assemblies: parameterised compositions that spawn a Group of pieces
+        addSection(t('asm.section'), builtInAssemblies.map(function(asm) {
+            var dims = asm.dims ? asm.dims(normalizeAssemblyParams(asm, null)) : '';
+            return makeAddMenuItem(t(asm.nameKey), dims, function() { openAssemblyParamsModal(asm); });
+        }));
+        addSection(t('template.custom'), loadCustomTemplates().map(function(tpl, idx) {
+            return makeAddMenuItem(
+                tpl.name,
+                templateDimsText(tpl),
+                function() { addFromTemplate(tpl); },
+                function() { deleteCustomTemplate(idx); buildAddMegaMenu(); }
+            );
+        }));
     }
 
     function positionMenu(dd, menu) {
@@ -11498,7 +11706,16 @@ window.addEventListener('load', function() {
         if (e.target.files.length > 0 && catalogDraft) importCatalog(e.target.files[0]);
         e.target.value = '';
     });
-    [['stock-modal', closeStockModal], ['catalog-modal', closeCatalogModal], ['colors-modal', closeColorsModal]].forEach(function(pair) {
+    document.getElementById('asm-cancel').addEventListener('click', closeAssemblyModal);
+    document.getElementById('asm-confirm').addEventListener('click', confirmAssemblyModal);
+    document.getElementById('asm-modal').addEventListener('keydown', function(e) {
+        // Enter inserts from any field; on a button it is that button's own click
+        if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
+            e.preventDefault();
+            confirmAssemblyModal();
+        }
+    });
+    [['stock-modal', closeStockModal], ['catalog-modal', closeCatalogModal], ['colors-modal', closeColorsModal], ['asm-modal', closeAssemblyModal]].forEach(function(pair) {
         var modal = document.getElementById(pair[0]);
         var mouseDownOnOverlay = false;
         modal.addEventListener('mousedown', function(e) {
@@ -11662,6 +11879,7 @@ window.addEventListener('load', function() {
             showModeBanner(t('paint.hint'));
         }
         if (colorsDraft) renderColorsModal();
+        if (asmModalAssembly) renderAssemblyModal(asmModalAssembly, assemblyModalValues());
         var modal = document.getElementById('split-modal');
         if (modal && modal.classList.contains('open')) {
             var axisSel = document.getElementById('split-axis');
@@ -11694,8 +11912,9 @@ window.addEventListener('load', function() {
     if (/[?&]__test=1\b/.test(location.search)) {
         window.__app = {
             THREE: THREE,
-            pieces: pieces,
-            groups: groups,
+            // Getters: restoreScene() replaces both arrays, so a plain reference would go stale
+            get pieces() { return pieces; },
+            get groups() { return groups; },
             addPiece: addPiece,
             makeDefaultForType: makeDefaultForType,
             ADD_TYPES: ADD_TYPES,
@@ -11703,8 +11922,6 @@ window.addEventListener('load', function() {
             // Assembly templates: the built-in list and the spawn function the add menu calls
             builtInAssemblies: builtInAssemblies,
             addAssembly: addAssembly,
-            // restoreScene() replaces the pieces array, so `pieces` above goes stale after a reload
-            getPieces: function() { return pieces; },
             // Geometry of meshA minus meshB, in meshA's frame: tests measure overlaps with it
             csgSubtract: csgSubtract,
             serializeScene: serializeScene,
@@ -11780,7 +11997,10 @@ window.addEventListener('load', function() {
             openColorsModal: openColorsModal,
             enterPaintMode: enterPaintMode,
             exitPaintMode: exitPaintMode,
-            selectPiece: selectPiece
+            selectPiece: selectPiece,
+            // Groups: select one and dissolve it, as the group panel does
+            selectGroup: selectGroup,
+            ungroup: ungroup
         };
         window.dispatchEvent(new Event('app-ready'));
     }
