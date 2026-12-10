@@ -3555,6 +3555,8 @@ window.addEventListener('load', function() {
         pushUndo();
         var group = selectedGroup;
         var children = group.children.slice();
+        // Clear the selection tint while the parts are still children of the group
+        deselectGroup();
 
         children.forEach(function(m) {
             var worldPos = new THREE.Vector3();
@@ -3571,7 +3573,6 @@ window.addEventListener('load', function() {
         var idx = groups.indexOf(group);
         if (idx !== -1) groups.splice(idx, 1);
 
-        deselectGroup();
         selectPiece(null);
         updateGrid();
         updateObjectList();
