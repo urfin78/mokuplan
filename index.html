@@ -11998,7 +11998,10 @@ window.addEventListener('load', function() {
             openColorsModal: openColorsModal,
             enterPaintMode: enterPaintMode,
             exitPaintMode: exitPaintMode,
-            selectPiece: selectPiece
+            selectPiece: selectPiece,
+            // Groups: select one and dissolve it, as the group panel does
+            selectGroup: selectGroup,
+            ungroup: ungroup
         };
         window.dispatchEvent(new Event('app-ready'));
     }
