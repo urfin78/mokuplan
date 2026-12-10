@@ -11912,8 +11912,9 @@ window.addEventListener('load', function() {
     if (/[?&]__test=1\b/.test(location.search)) {
         window.__app = {
             THREE: THREE,
-            pieces: pieces,
-            groups: groups,
+            // Getters: restoreScene() replaces both arrays, so a plain reference would go stale
+            get pieces() { return pieces; },
+            get groups() { return groups; },
             addPiece: addPiece,
             makeDefaultForType: makeDefaultForType,
             ADD_TYPES: ADD_TYPES,
@@ -11921,8 +11922,6 @@ window.addEventListener('load', function() {
             // Assembly templates: the built-in list and the spawn function the add menu calls
             builtInAssemblies: builtInAssemblies,
             addAssembly: addAssembly,
-            // restoreScene() replaces the pieces array, so `pieces` above goes stale after a reload
-            getPieces: function() { return pieces; },
             // Geometry of meshA minus meshB, in meshA's frame: tests measure overlaps with it
             csgSubtract: csgSubtract,
             serializeScene: serializeScene,
