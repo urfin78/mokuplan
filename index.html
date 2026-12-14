@@ -6941,7 +6941,8 @@ window.addEventListener('load', function() {
     // ... and once a chosen section shows this share of a part, it needs no further section
     var SHEET_SECTION_PARTIAL = 0.2;
     var SHEET_SECTION_GAP = 1;
-    // A part whose bottom lies this close to a cut counts as resting on it and is taken away whole
+    // A part whose bottom lies this close to a cut counts as resting on it and is taken away whole;
+    // one whose top lies this close is not cut, and the cut plane runs this far above the cut
     var SHEET_SECTION_TOLERANCE = 0.05;
     var SHEET_SECTION_W = 1000;
     var SHEET_SECTION_H = 1000;
@@ -7021,9 +7022,11 @@ window.addEventListener('load', function() {
         return csgOutlineCache.get(m.geometry).clone();
     }
 
-    // Plane keeping what lies below height y
+    // Plane keeping what lies below height y. It runs a little above y: a face lying right on the
+    // cut, like the top of the legs a seat rests on, would otherwise be clipped pixel by pixel by
+    // rounding and show the background through streaks, since such a part gets no cap
     function sectionPlane(y) {
-        return new THREE.Plane(new THREE.Vector3(0, -1, 0), y);
+        return new THREE.Plane(new THREE.Vector3(0, -1, 0), y + SHEET_SECTION_TOLERANCE);
     }
 
     // Hide the pieces lying wholly above a cut at height y, or resting on it; collects what it hid
